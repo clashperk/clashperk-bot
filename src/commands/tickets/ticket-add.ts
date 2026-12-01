@@ -39,14 +39,23 @@ export default class TicketAddCommand extends Command {
 
     const channel = interaction.channel as TextChannel;
 
-    await channel.permissionOverwrites
-      .edit(member.user.id, {
-        ViewChannel: true,
-        SendMessages: true,
-        ReadMessageHistory: true,
-        AttachFiles: true
-      })
-      .catch(() => null);
+    const added = await channel.permissionOverwrites
+      .edit(
+        member.user.id,
+        this.client.tickets.grantable(channel, [
+          'ViewChannel',
+          'SendMessages',
+          'ReadMessageHistory',
+          'AttachFiles'
+        ])
+      )
+      .then(() => true)
+      .catch(() => false);
+    if (!added) {
+      return interaction.editReply({
+        content: `Couldn't add <@${member.user.id}>. ClashPerk needs the **Manage Permissions** permission in this channel.`
+      });
+    }
 
     await channel
       .send({ content: `<@${member.user.id}> has been added to this ticket.` })
