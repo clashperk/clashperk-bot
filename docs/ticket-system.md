@@ -406,11 +406,11 @@ Returns formatted options. Returns `null` and sends an ephemeral error listing u
 
 `createTicketChannel` takes a Redis lock (`ticket:opening:<guildId>:<userId>`, 60 s) and repeats the duplicate check under it. A stale select, a second modal or a double click can't create a second ticket. Any error is logged and shown to the user as an ephemeral message.
 
-`createTicket` first checks the open category (or the server when none is set): the bot needs every permission it grants itself (`TICKET_BOT_PERMISSIONS`) plus Manage Roles, and the category must have under 50 channels. If not, the member is told what's missing in which category, for example "ClashPerk is missing the **View Channel** and **Manage Permissions** permissions in the **Leadership** category", and no ticket number is used. Then it:
+`createTicket` first checks the open category (or the server when none is set): the bot needs `TICKET_REQUIRED_PERMISSIONS` (View Channel, Send Messages, Embed Links, Read Message History, Manage Channels, Manage Roles) both server-wide and in the category, and the category must have under 50 channels. If not, the member is told what's missing in which category, for example "ClashPerk is missing the **View Channel** and **Manage Permissions** permissions in the **Leadership** category", and no ticket number is used. Then it:
 
 1. Gets the next ticket number from `TicketHandler.nextTicketCount`: an atomic `$inc`-style pipeline update on `TicketSettings.ticketCount`, seeded with `$max` from the highest existing `count`.
 2. Resolves channel name from `namingConvention`.
-3. Builds permission overwrites:
+3. Builds permission overwrites. Discord only lets the bot grant permissions it has, so each list is filtered to what the bot has server-wide and in the category. A server that doesn't give ClashPerk Mention Everyone still gets tickets, just without that grant. The lists live in `ticket-handler.ts` (`TICKET_*_PERMISSIONS`), and edits on existing tickets (claim, `/ticket add`, restoring staff access) go through `TicketHandler.grantable(channel, permissions)` the same way:
    - `@everyone` — deny `ViewChannel`
    - **Bot** — allow `TICKET_BOT_PERMISSIONS`: `ViewChannel, SendMessages, AttachFiles, EmbedLinks, ReadMessageHistory, ManageMessages, ManageChannels, CreatePrivateThreads, SendMessagesInThreads, MentionEveryone`
    - **Creator** — allow `ViewChannel, SendMessages, AttachFiles, EmbedLinks, ReadMessageHistory`

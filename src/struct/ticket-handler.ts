@@ -14,7 +14,10 @@ import {
   DiscordAPIError,
   EmbedBuilder,
   Guild,
+  GuildChannel,
   MessageFlags,
+  PermissionOverwriteOptions,
+  PermissionsString,
   RESTJSONErrorCodes,
   TextChannel,
   TextDisplayBuilder
@@ -26,16 +29,45 @@ import type { Client } from './client.js';
 
 const REDIS_KEY = (channelId: string) => `ticket:autosleep:${channelId}`;
 
-const STAFF_ALLOW = {
-  ViewChannel: true,
-  SendMessages: true,
-  AttachFiles: true,
-  EmbedLinks: true,
-  ReadMessageHistory: true,
-  ManageMessages: true,
-  ManageChannels: true
-};
-const VIEWER_ALLOW = { ViewChannel: true, SendMessages: true, ReadMessageHistory: true };
+/** A ticket can't work without these. Manage Roles lets the bot set the channel's overrides. */
+export const TICKET_REQUIRED_PERMISSIONS: PermissionsString[] = [
+  'ViewChannel',
+  'SendMessages',
+  'EmbedLinks',
+  'ReadMessageHistory',
+  'ManageChannels',
+  'ManageRoles'
+];
+// Discord only lets the bot grant what it has, so each override drops what it's missing.
+export const TICKET_BOT_PERMISSIONS: PermissionsString[] = [
+  'ViewChannel',
+  'SendMessages',
+  'AttachFiles',
+  'EmbedLinks',
+  'ReadMessageHistory',
+  'ManageMessages',
+  'ManageChannels',
+  'CreatePrivateThreads',
+  'SendMessagesInThreads',
+  'MentionEveryone'
+];
+export const TICKET_CREATOR_PERMISSIONS: PermissionsString[] = [
+  'ViewChannel',
+  'SendMessages',
+  'AttachFiles',
+  'EmbedLinks',
+  'ReadMessageHistory'
+];
+export const TICKET_STAFF_PERMISSIONS: PermissionsString[] = [
+  ...TICKET_CREATOR_PERMISSIONS,
+  'ManageMessages',
+  'ManageChannels'
+];
+export const TICKET_VIEWER_PERMISSIONS: PermissionsString[] = [
+  'ViewChannel',
+  'SendMessages',
+  'ReadMessageHistory'
+];
 
 // The change stream posts at once. The sweep retries what it missed, but not stale requests.
 const POST_SWEEP_RATE = 5 * 60 * 1000;
@@ -437,6 +469,13 @@ export class TicketHandler {
     await this.notifySubscribers(channel.guild, ticket, 'was reopened');
   }
 
+  /** Overrides for `channel` limited to what the bot has there. Discord refuses the rest. */
+  public grantable(channel: GuildChannel, permissions: PermissionsString[]) {
+    const has = channel.permissionsFor(this.client.user);
+    const allowed = permissions.filter((permission) => has?.has(permission));
+    return Object.fromEntries(allowed.map((p) => [p, true])) as PermissionOverwriteOptions;
+  }
+
   /** A claimer who opened the ticket keeps their creator access, minus the staff permissions. */
   public async removeClaimerAccess(channel: TextChannel, ticket: TicketEntity) {
     if (!ticket.claimedBy) return;
@@ -454,10 +493,14 @@ export class TicketHandler {
     btn: { pingRoleIds?: string[]; viewOnlyRoleIds?: string[] } | undefined
   ) {
     for (const roleId of btn?.pingRoleIds ?? []) {
-      await channel.permissionOverwrites.edit(roleId, STAFF_ALLOW).catch(() => null);
+      await channel.permissionOverwrites
+        .edit(roleId, this.grantable(channel, TICKET_STAFF_PERMISSIONS))
+        .catch(() => null);
     }
     for (const roleId of btn?.viewOnlyRoleIds ?? []) {
-      await channel.permissionOverwrites.edit(roleId, VIEWER_ALLOW).catch(() => null);
+      await channel.permissionOverwrites
+        .edit(roleId, this.grantable(channel, TICKET_VIEWER_PERMISSIONS))
+        .catch(() => null);
     }
   }
 
