@@ -39,7 +39,7 @@ The ticket system allows server admins to create **panels** — Discord messages
 | [src/commands/tickets/ticket-sleep.ts](src/commands/tickets/ticket-sleep.ts)                   | Puts a ticket to sleep                                                                |
 | [src/commands/tickets/ticket-info.ts](src/commands/tickets/ticket-info.ts)                     | Shows a **panel's** config, ticket counts and warnings                                |
 | [src/commands/tickets/ticket-add.ts](src/commands/tickets/ticket-add.ts)                       | Adds a user to a ticket channel                                                       |
-| [src/struct/ticket-handler.ts](src/struct/ticket-handler.ts)                                   | Shared lifecycle: close, sleep, reopen, auto-sleep sweep, ticket counter, status logs |
+| [src/struct/ticket-handler.ts](src/struct/ticket-handler.ts)                                   | Shared lifecycle: close, sleep, reopen, auto-sleep sweep, ticket counter, status logs, the panel message and dashboard posts |
 | [src/listeners/client/ticket-channel-delete.ts](src/listeners/client/ticket-channel-delete.ts) | Closes the record when a ticket channel is deleted by hand                            |
 | [src/entities/tickets.entity.ts](src/entities/tickets.entity.ts)                               | TypeScript interfaces for DB collections                                              |
 
@@ -291,7 +291,11 @@ The dashboard uses a `createMessageComponentCollector` (10-minute timeout, filte
 
 **Required bot permissions (target channel):** `ViewChannel, SendMessages, AttachFiles, EmbedLinks, ReadMessageHistory, ManageMessages, ManageChannels, ManageRoles, CreatePrivateThreads, SendMessagesInThreads, MentionEveryone, UseExternalEmojis`
 
-Fetches the panel from DB, builds the embed and button row(s), and posts `{ embeds: [embed], components: [rows] }` to the target channel.
+Fetches the panel from DB and posts `TicketHandler.panelMessage(panel)`: `{ embeds: [embed], components: [rows] }`.
+
+### Posting from the dashboard
+
+The dashboard calls `POST /tickets/:guildId/panels/:panelId/posts` with a channel. The API checks the server is in the beta and the channel is one of its own, then inserts a `TicketPanelPosts` record with `status: 'pending'`. In production, `TicketHandler.watchPanelPosts` picks up the insert from the change stream. The bot that owns the server (`client.ownsServerRecord`, the same rule as giveaways) sends `panelMessage(panel)` and sets `status: 'posted'` with `messageId`, or `status: 'failed'` with `error`: `panel_deleted`, `missing_channel` or `missing_permissions` (it needs View Channel, Send Messages and Embed Links). Other errors leave it pending: a sweep every 5 minutes retries pending posts between 30 seconds and 1 hour old. The dashboard polls `GET .../posts/:postId` for the result.
 
 ### Display modes
 
@@ -316,7 +320,7 @@ There's no `action`: with it the JSON is 101 characters, which pushes it into Re
 
 `defer=false` tells the handler framework **not** to auto-defer, because the first response may need to be `showModal()`.
 
-### Extra buttons in `buildPanelComponents`
+### Extra buttons in `panelComponents`
 
 `panel.extraButtons` are appended after the Create Ticket buttons and chunked into action rows of 5:
 
@@ -532,7 +536,7 @@ Three optional log channels per panel, configured in the **Logging** dashboard s
 
 ## Indexes
 
-Created in `src/struct/database.ts`: `Tickets` on `channelId`, `{guildId, count}`, `{guildId, creatorId, panelId, buttonId, status}` and `{status, autoSleepAt}`. `TicketSettings` on `guildId`.
+Created in `src/struct/database.ts`: `Tickets` on `channelId`, `{guildId, count}`, `{guildId, creatorId, panelId, buttonId, status}` and `{status, autoSleepAt}`. `TicketSettings` on `guildId`. The API creates `TicketPanelPosts` on `{status, createdAt}` for the sweep.
 
 ---
 

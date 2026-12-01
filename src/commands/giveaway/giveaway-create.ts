@@ -60,7 +60,7 @@ export default class GiveawayCreateCommand extends Command {
 
   public async exec(interaction: ChatInputCommandInteraction<'cached'>) {
     const target = interaction.options.getChannel('channel') ?? interaction.channel;
-    const channel = target && this.client.giveawayManager.postableChannel(target.id);
+    const channel = target && this.client.postableChannel(target.id);
     if (!channel) {
       return interaction.editReply(
         "I can't post in that channel. Check that I can see it and send messages there."

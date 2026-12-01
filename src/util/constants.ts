@@ -151,6 +151,7 @@ export const enum Collections {
   BOT_INTERACTIONS = 'BotInteractions',
 
   TICKET_PANELS = 'TicketPanels',
+  TICKET_PANEL_POSTS = 'TicketPanelPosts',
   TICKETS = 'Tickets',
   TICKET_SETTINGS = 'TicketSettings'
 }
