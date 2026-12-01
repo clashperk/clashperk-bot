@@ -28,10 +28,14 @@ import {
   eligibilitySummary,
   ATTACHED_BANNER,
   GIVEAWAY_BANNER_NAME,
+  giveawayComponents,
   giveawayErrorText,
   GiveawayView,
+  MAX_ANNOUNCEMENT,
   MAX_DESCRIPTION,
-  MAX_TITLE
+  MAX_TITLE,
+  withRoleMentions,
+  withRoleNames
 } from '../../util/giveaways.js';
 
 const MAX_DURATION = 60 * 24 * 60 * 60 * 1000;
@@ -94,6 +98,11 @@ export default class GiveawayCreateCommand extends Command {
     let picked = [ALL_CLANS];
     let title: string | null = null;
     let description: string | null = null;
+    let announcement: string | null = null;
+    const roles = () =>
+      interaction.guild.roles.cache
+        .filter((role) => role.id !== interaction.guildId)
+        .map((role) => ({ id: role.id, name: role.name }));
 
     const eligibility = (): GiveawayEligibility => {
       if (mode === 'open') return { mode };
@@ -106,6 +115,7 @@ export default class GiveawayCreateCommand extends Command {
       prize,
       title,
       description,
+      announcement,
       imageUrl: image ? ATTACHED_BANNER : null,
       winnerCount,
       endsAtMs: Date.now() + duration,
@@ -152,7 +162,7 @@ export default class GiveawayCreateCommand extends Command {
             '-# Only you can see this preview.'
           ].join('\n')
         ),
-        buildActiveGiveaway(current, { preview: true })
+        ...giveawayComponents(current, buildActiveGiveaway(current, { preview: true }))
       ];
       if (mode !== 'open') {
         components.push(
@@ -228,8 +238,14 @@ export default class GiveawayCreateCommand extends Command {
         .setStyle(TextInputStyle.Paragraph)
         .setMaxLength(MAX_DESCRIPTION)
         .setRequired(false);
+      const announcementInput = new TextInputBuilder()
+        .setCustomId('announcement')
+        .setStyle(TextInputStyle.Paragraph)
+        .setMaxLength(MAX_ANNOUNCEMENT)
+        .setRequired(false);
       if (title) titleInput.setValue(title);
       if (description) descriptionInput.setValue(description);
+      if (announcement) announcementInput.setValue(withRoleNames(announcement, roles()));
 
       await action.showModal(
         new ModalBuilder()
@@ -243,7 +259,11 @@ export default class GiveawayCreateCommand extends Command {
             new LabelBuilder()
               .setLabel('Description')
               .setDescription(`Leave empty to show “${DEFAULT_DESCRIPTION}” Markdown works.`)
-              .setTextInputComponent(descriptionInput)
+              .setTextInputComponent(descriptionInput),
+            new LabelBuilder()
+              .setLabel('Announcement')
+              .setDescription('Posted above the giveaway. Write @Role name or @everyone to ping.')
+              .setTextInputComponent(announcementInput)
           )
       );
       createModalCollector({
@@ -252,6 +272,8 @@ export default class GiveawayCreateCommand extends Command {
         onSubmit: async (submit) => {
           title = submit.fields.getTextInputValue('title').trim() || null;
           description = submit.fields.getTextInputValue('description').trim() || null;
+          const text = submit.fields.getTextInputValue('announcement').trim();
+          announcement = text ? withRoleMentions(text, roles()) : null;
           if (submit.isFromMessage()) await submit.update(preview());
         }
       });
@@ -292,6 +314,7 @@ export default class GiveawayCreateCommand extends Command {
               eligibility: eligibility() as GiveawayEligibilityInput,
               ...(title ? { title } : {}),
               ...(description ? { description } : {}),
+              ...(announcement ? { announcement } : {}),
               ...(image ? { imageUrl: image.url } : {})
             }
           );

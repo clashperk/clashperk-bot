@@ -68,6 +68,18 @@ export enum ReminderClanRole {
   Member = "member",
 }
 
+export enum TicketPanelPostError {
+  PANEL_DELETED = "panel_deleted",
+  MISSING_CHANNEL = "missing_channel",
+  MISSING_PERMISSIONS = "missing_permissions",
+}
+
+export enum TicketPanelPostStatus {
+  PENDING = "pending",
+  POSTED = "posted",
+  FAILED = "failed",
+}
+
 export enum TicketStatus {
   OPEN = "open",
   SLEEP = "sleep",
@@ -269,6 +281,8 @@ export enum ErrorCodes {
   GIVEAWAY_ALREADY_ENTERED = "GIVEAWAY_ALREADY_ENTERED",
   GIVEAWAY_NO_LINKED_ACCOUNT = "GIVEAWAY_NO_LINKED_ACCOUNT",
   GIVEAWAY_NOT_IN_CLAN = "GIVEAWAY_NOT_IN_CLAN",
+  GAME_EXPORT_NOT_FOUND = "GAME_EXPORT_NOT_FOUND",
+  TICKET_PANEL_NOT_FOUND = "TICKET_PANEL_NOT_FOUND",
 }
 
 export interface ErrorResponseDto {
@@ -281,6 +295,8 @@ export interface ErrorResponseDto {
 }
 
 export interface JwtUserInput {
+  /** How a dashboard user signed up. Missing on API tokens and older sessions, read as Discord. */
+  provider?: "discord" | "google" | "email";
   roles: string[];
   jti: string;
   userId: string;
@@ -630,6 +646,33 @@ export interface LastSeenDto {
   items: LastSeenMemberDto[];
 }
 
+export interface ClanLegendBattleDto {
+  /** Null when ClashPerk hasn't tracked the opponent that day. */
+  opponentName: string | null;
+  /** The clan member's tag. */
+  tag: string;
+  name: string;
+  opponentTag: string;
+  /** True when the member attacked, false when they defended. */
+  isAttack: boolean;
+  stars: number;
+  destruction: number;
+  /** The member's trophy change from this battle. */
+  trophyChange: number;
+  /**
+   * When the battle ended.
+   * @format date-time
+   */
+  endedAt: string;
+}
+
+export interface ClanLegendBattlesDto {
+  /** @example "2026-11-15" */
+  battleDate: string;
+  /** Newest first. */
+  items: ClanLegendBattleDto[];
+}
+
 export interface BattleLogDailyDto {
   name: string;
   tag: string;
@@ -964,7 +1007,7 @@ export interface LegendArmyUnitDto {
 }
 
 export interface LegendArmyDto {
-  /** Share of the attacks with this exact army, in percent. */
+  /** Share of the attacks with exactly these units, in percent. */
   share: number;
   /** Most first. */
   troops: LegendArmyUnitDto[];
@@ -982,6 +1025,8 @@ export interface RankedArmiesDto {
   heroes: LegendHeroSetupDto[];
   /** The most used army, without the clan castle. Null with no attacks. */
   army: LegendArmyDto | null;
+  /** The most used clan castle. Null when no attack brought one. */
+  clanCastle: LegendArmyDto | null;
 }
 
 export interface BattleLogDto {
@@ -1231,6 +1276,8 @@ export interface LegendArmiesDto {
   heroes: LegendHeroSetupDto[];
   /** The most used army, without the clan castle. Null with no attacks. */
   army: LegendArmyDto | null;
+  /** The most used clan castle. Null when no attack brought one. */
+  clanCastle: LegendArmyDto | null;
 }
 
 export interface LegendSeasonDto {
@@ -1568,7 +1615,7 @@ export interface CurrentWarDto {
 }
 
 export interface GameEventDto {
-  type: "season" | "raid_weekend" | "clan_games" | "cwl";
+  type: "season" | "raid_weekend" | "clan_games" | "cwl" | "gold_pass";
   state: "ended" | "active" | "upcoming";
   /** @format date-time */
   startTime: string;
@@ -1589,6 +1636,58 @@ export interface GameEventsDto {
 export interface UpcomingEventsDto {
   /** Running or next occurrence of each event, soonest change first. */
   items: GameEventDto[];
+}
+
+export interface PlannerEventDto {
+  type:
+    | "goblin_builder"
+    | "goblin_researcher"
+    | "builder_discount"
+    | "research_discount"
+    | "cost_discount";
+  id: string;
+  /** @format date-time */
+  startAt: string;
+  /** @format date-time */
+  endAt: string;
+  /** Null for a Goblin Builder or Goblin Researcher. */
+  percent: number | null;
+  note: string | null;
+}
+
+export interface PlannerEventsDto {
+  /** By start time. */
+  items: PlannerEventDto[];
+}
+
+export interface PlannerEventInput {
+  type:
+    | "goblin_builder"
+    | "goblin_researcher"
+    | "builder_discount"
+    | "research_discount"
+    | "cost_discount";
+  /**
+   * Date string or timestamp in milliseconds
+   * @format date-time
+   */
+  startAt: string;
+  /**
+   * Date string or timestamp in milliseconds
+   * @format date-time
+   */
+  endAt: string;
+  /**
+   * Discounts only, and required for them: how much comes off, in percent.
+   * @min 1
+   * @max 90
+   */
+  percent?: number;
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  note?: string;
 }
 
 export interface RosterMemberOfRostersEntity {
@@ -1920,6 +2019,7 @@ export interface GiveawayDto {
   prize: string;
   title: string | null;
   description: string | null;
+  announcement: string | null;
   imageUrl: string | null;
   winnerCount: number;
   eligibility: GiveawayEligibilityDto;
@@ -2010,6 +2110,11 @@ export interface CreateGiveawayInput {
    */
   description?: string;
   /**
+   * Text posted above the giveaway. Markdown. Role, @everyone and @here mentions in it ping once, when it's posted.
+   * @maxLength 1000
+   */
+  announcement?: string;
+  /**
    * @format uri
    * @maxLength 2048
    */
@@ -2038,6 +2143,11 @@ export interface UpdateGiveawayInput {
    * @maxLength 1000
    */
   description?: string | null;
+  /**
+   * Null removes it. A change edits the posted text and doesn't ping again.
+   * @maxLength 1000
+   */
+  announcement?: string | null;
   /**
    * A new banner link, or null to remove it. ClashPerk keeps its own WebP copy.
    * @format uri
@@ -2250,6 +2360,345 @@ export interface GameExportsDto {
 export interface GameExportInput {
   /** The game's data export for this account, as copied from the game. */
   data: Record<string, any>;
+}
+
+export interface MergeUserInput {
+  /** The Discord account they connected. */
+  discordId: string;
+}
+
+export interface MergeUserDto {
+  /** How many player links moved. */
+  links: number;
+}
+
+export interface DailyWindowDto {
+  /**
+   * Minutes after local midnight.
+   * @min 0
+   * @max 1439
+   */
+  from: number;
+  /**
+   * Minutes after local midnight. Earlier than `from` when it wraps past midnight.
+   * @min 0
+   * @max 1439
+   */
+  to: number;
+}
+
+export interface AlertSettingsInput {
+  /** From the ClashPerk bot. Needs Discord connected. */
+  discordDm: boolean;
+  /** To every device that turned on notifications. */
+  push: boolean;
+  /** A builder, the lab or the Pet House is free, with what to start next. */
+  laneFree: boolean;
+  /** Something is free shortly before the user's bedtime. */
+  beforeBed: boolean;
+  /** The account's game export is three days old. */
+  staleExport: boolean;
+  /** A helper, the Daily Star Bonus or Capital Gold is ready again. */
+  dailyReady: boolean;
+}
+
+export interface PlannerPreferencesDto {
+  sleep: DailyWindowDto;
+  busy: DailyWindowDto | null;
+  alerts: AlertSettingsInput;
+  /** The user's timezone. Null until they set one, and plans use UTC until then. */
+  timezone: string | null;
+}
+
+export interface PlannerRoutineInput {
+  sleep: DailyWindowDto;
+  busy: DailyWindowDto | null;
+}
+
+export interface PlanSettingsDto {
+  goal: "max" | "war" | "rush" | "farm";
+  keepHeroesForWar: boolean;
+  /**
+   * The Gold Pass cut to builder time, in percent.
+   * @min 0
+   * @max 90
+   */
+  builderBoostPercent: number;
+  /**
+   * The Gold Pass cut to research time, in percent.
+   * @min 0
+   * @max 90
+   */
+  researchBoostPercent: number;
+  /** Plan the Builder's Apprentice and Lab Assistant every day. */
+  useHelpers: boolean;
+  /** Plan supercharges once a builder has nothing else to do. */
+  planSupercharges: boolean;
+  /** Hire the Goblin Builder and Goblin Researcher during their events. */
+  hireGoblins: boolean;
+  /** Item ids to start as soon as a slot can take them. */
+  pins: number[];
+}
+
+export interface PlanLaneDto {
+  lane: "builders" | "lab" | "pets" | "builderBase" | "starLab";
+  id: string;
+  /** A Goblin Builder or Goblin Researcher slot that leaves after its upgrade, or when its event ends. */
+  temporary: boolean;
+  /**
+   * When an event's slot leaves. Null for other lanes.
+   * @format date-time
+   */
+  until: string | null;
+}
+
+export interface PlannedUpgradeDto {
+  /** For a supercharge, the levels count supercharge steps. */
+  step: "level" | "supercharge";
+  laneId: string;
+  itemId: number;
+  name: string;
+  fromLevel: number;
+  toLevel: number;
+  /** @format date-time */
+  startAt: string;
+  /** @format date-time */
+  endAt: string;
+  cost: number;
+  resource: string;
+  /** Running now, from the export or marked as started. */
+  running: boolean;
+}
+
+export interface UpgradeChoiceDto {
+  /** For a supercharge, the levels count supercharge steps. */
+  step: "level" | "supercharge";
+  itemId: number;
+  name: string;
+  fromLevel: number;
+  toLevel: number;
+  seconds: number;
+  cost: number;
+  resource: string;
+  /** @format date-time */
+  endAt: string;
+  /** Seconds the slot would sit idle after it ends, because the player is asleep or busy. */
+  waitAfter: number;
+  /** How much the goal wants it. Higher is better. */
+  rank: number;
+  pinned: boolean;
+}
+
+export interface LaneChoicesDto {
+  laneId: string;
+  /**
+   * When the lane can take its next upgrade.
+   * @format date-time
+   */
+  freeAt: string;
+  /** Best first. */
+  items: UpgradeChoiceDto[];
+}
+
+export interface HelperUseDto {
+  step: "level" | "supercharge";
+  /** "Builder's Apprentice" or "Lab Assistant". */
+  helper: string;
+  laneId: string;
+  itemId: number;
+  name: string;
+  toLevel: number;
+  /**
+   * When to put the helper on it.
+   * @format date-time
+   */
+  at: string;
+  /** How much sooner the upgrade ends. */
+  savedSeconds: number;
+}
+
+export interface DailyTimerDto {
+  timer:
+    | "apprentice"
+    | "labAssistant"
+    | "alchemist"
+    | "starBonus"
+    | "capitalGold";
+  name: string;
+  /**
+   * Null until it's marked used once, for the Daily Star Bonus and Capital Gold.
+   * @format date-time
+   */
+  readyAt: string | null;
+  /** The helper's level, null for the others. */
+  level: number | null;
+}
+
+export interface PotionSavingDto {
+  savedSeconds: number;
+}
+
+export interface PotionSavingsDto {
+  /** A Builder Potion on every running builder. */
+  builder: PotionSavingDto;
+  /** A Research Potion on the running research. */
+  research: PotionSavingDto;
+}
+
+export interface LootIncomeDto {
+  /**
+   * `daily` from the last two weeks of daily snapshots, `season` from this league season. Null
+   * (and zero loot) while neither covers enough days, such as for an account outside tracked clans.
+   */
+  source: "daily" | "season";
+  /** Per day. */
+  gold: number;
+  elixir: number;
+  darkElixir: number;
+  /** How many days the rate was measured over. */
+  days: number;
+}
+
+export interface PlanEventDto {
+  type:
+    | "season"
+    | "raid_weekend"
+    | "clan_games"
+    | "cwl"
+    | "gold_pass"
+    | "goblin_builder"
+    | "goblin_researcher"
+    | "builder_discount"
+    | "research_discount"
+    | "cost_discount";
+  name: string;
+  /** @format date-time */
+  startAt: string;
+  /**
+   * A Gold Pass season ends with its season bank payout.
+   * @format date-time
+   */
+  endAt: string;
+  /** A discount's cut, null for the others. */
+  percent: number | null;
+}
+
+export interface UpgradePlanDto {
+  tag: string;
+  /**
+   * When the game made the export the plan starts from.
+   * @format date-time
+   */
+  exportedAt: string;
+  settings: PlanSettingsDto;
+  lanes: PlanLaneDto[];
+  /** Running and planned upgrades that end in the requested days, by start time. */
+  upgrades: PlannedUpgradeDto[];
+  choices: LaneChoicesDto[];
+  /** Hours builders sit idle until they run out of work. */
+  builderIdleHours: number;
+  /**
+   * When every lane runs out of work, or null when that's over two years away.
+   * @format date-time
+   */
+  finishesAt: string | null;
+  /** Each helper's daily hour within the requested days. */
+  helperUses: HelperUseDto[];
+  timers: DailyTimerDto[];
+  /** What one potion used now would save. */
+  potions: PotionSavingsDto;
+  /** Loot the account brings in per day. */
+  income: LootIncomeDto;
+  /** Game and limited-time events within the requested days, by start time. */
+  events: PlanEventDto[];
+}
+
+export interface NextHallUnlockDto {
+  itemId: number;
+  name: string;
+  /** Copies the next Town Hall adds. */
+  count: number;
+}
+
+export interface NextHallOptionDto {
+  /** `upgradeNow` starts the Town Hall on the first free builder, `maxFirst` once builders run out of other work. */
+  id: "upgradeNow" | "maxFirst";
+  /**
+   * Null when it can't start within about five years.
+   * @format date-time
+   */
+  hallStartsAt: string | null;
+  /**
+   * When every lane runs out of work at the next Town Hall, or null when that's over five years away.
+   * @format date-time
+   */
+  nextHallMaxedAt: string | null;
+}
+
+export interface NextHallDto {
+  hallLevel: number;
+  /** Null at the highest Town Hall. */
+  nextHallLevel: number | null;
+  /** Buildings, traps and units the next Town Hall unlocks. */
+  unlocks: NextHallUnlockDto[];
+  options: NextHallOptionDto[];
+}
+
+export interface PlanSettingsInput {
+  goal: "max" | "war" | "rush" | "farm";
+  keepHeroesForWar: boolean;
+  /**
+   * The Gold Pass cut to builder time, in percent.
+   * @min 0
+   * @max 90
+   */
+  builderBoostPercent: number;
+  /**
+   * The Gold Pass cut to research time, in percent.
+   * @min 0
+   * @max 90
+   */
+  researchBoostPercent: number;
+  /** Plan the Builder's Apprentice and Lab Assistant every day. */
+  useHelpers: boolean;
+  /** Plan supercharges once a builder has nothing else to do. */
+  planSupercharges: boolean;
+  /** Hire the Goblin Builder and Goblin Researcher during their events (they cost gems). Leave it out to keep the saved choice. */
+  hireGoblins?: boolean;
+}
+
+export interface StartedUpgradeInput {
+  /** A level upgrade when left out. */
+  step?: "level" | "supercharge";
+  itemId: number;
+  /**
+   * The building's level, or its supercharge steps done for a supercharge.
+   * @min 0
+   */
+  fromLevel: number;
+}
+
+export interface PushKeysInput {
+  /**
+   * @minLength 1
+   * @maxLength 200
+   */
+  p256dh: string;
+  /**
+   * @minLength 1
+   * @maxLength 100
+   */
+  auth: string;
+}
+
+export interface PushSubscriptionInput {
+  /**
+   * @format uri
+   * @minLength 1
+   * @maxLength 1000
+   */
+  endpoint: string;
+  keys: PushKeysInput;
 }
 
 export interface GuildClanDto {
@@ -2876,7 +3325,7 @@ export interface GuildEventsDto {
 export interface GuildEventCategoryInput {
   /**
    * @format uri
-   * @maxLength 256
+   * @maxLength 2048
    */
   imageUrl?: string | null;
   /**
@@ -3254,6 +3703,22 @@ export interface TicketPanelInput {
   extraButtonsPlacement?: "row" | "col";
   /** Post a transcript to the ticket close log when a ticket closes. */
   saveTranscripts?: boolean;
+}
+
+export interface CreateTicketPanelPostInput {
+  channelId: string;
+}
+
+export interface TicketPanelPostDto {
+  status: TicketPanelPostStatus;
+  error: TicketPanelPostError | null;
+  id: string;
+  panelId: string;
+  channelId: string;
+  /** Set once the bot has posted it. */
+  messageId: string | null;
+  /** @format date-time */
+  createdAt: string;
 }
 
 export interface CreateTicketTypeInput {
@@ -4114,6 +4579,20 @@ export type GetClanLastSeenData = LastSeenDto;
 
 export type GetClanLastSeenError = ErrorResponseDto;
 
+export interface GetClanLegendBattlesParams {
+  /**
+   * The battle day, which starts at 05:00 UTC. Defaults to the current one.
+   * @pattern ^\d{4}-\d{2}-\d{2}$
+   * @example "2026-11-15"
+   */
+  battleDate?: string;
+  clanTag: string;
+}
+
+export type GetClanLegendBattlesData = ClanLegendBattlesDto;
+
+export type GetClanLegendBattlesError = ErrorResponseDto;
+
 export interface GetClanDailyLegendBattlesParams {
   /**
    * The battle day, which starts at 05:00 UTC.
@@ -4558,6 +5037,34 @@ export type GetUpcomingEventsData = UpcomingEventsDto;
 
 export type GetUpcomingEventsError = ErrorResponseDto;
 
+export type GetPlannerEventsData = PlannerEventsDto;
+
+export type GetPlannerEventsError = ErrorResponseDto;
+
+export type ListPlannerEventsData = PlannerEventsDto;
+
+export type ListPlannerEventsError = ErrorResponseDto;
+
+export type CreatePlannerEventData = PlannerEventDto;
+
+export type CreatePlannerEventError = ErrorResponseDto;
+
+export interface UpdatePlannerEventParams {
+  eventId: string;
+}
+
+export type UpdatePlannerEventData = PlannerEventDto;
+
+export type UpdatePlannerEventError = ErrorResponseDto;
+
+export interface DeletePlannerEventParams {
+  eventId: string;
+}
+
+export type DeletePlannerEventData = any;
+
+export type DeletePlannerEventError = ErrorResponseDto;
+
 export interface ListRostersParams {
   guildId: string;
 }
@@ -4856,6 +5363,133 @@ export interface RemoveGameExportParams {
 export type RemoveGameExportData = ResultOkDto;
 
 export type RemoveGameExportError = ErrorResponseDto;
+
+export interface MergeUserParams {
+  /** The dashboard user who signed in without Discord. */
+  userId: string;
+}
+
+export type MergeUserData = MergeUserDto;
+
+export type MergeUserError = ErrorResponseDto;
+
+export type GetPlannerPreferencesData = PlannerPreferencesDto;
+
+export type GetPlannerPreferencesError = ErrorResponseDto;
+
+export type SetPlannerRoutineData = PlannerPreferencesDto;
+
+export type SetPlannerRoutineError = ErrorResponseDto;
+
+export type SetPlannerAlertsData = PlannerPreferencesDto;
+
+export type SetPlannerAlertsError = ErrorResponseDto;
+
+export interface GetUpgradePlanParams {
+  /**
+   * Upgrades that end within this many days.
+   * @min 1
+   * @max 400
+   */
+  days?: number;
+  playerTag: string;
+}
+
+export type GetUpgradePlanData = UpgradePlanDto;
+
+export type GetUpgradePlanError = ErrorResponseDto;
+
+export interface GetNextHallPlanParams {
+  playerTag: string;
+}
+
+export type GetNextHallPlanData = NextHallDto;
+
+export type GetNextHallPlanError = ErrorResponseDto;
+
+export interface SetUpgradePlanSettingsParams {
+  playerTag: string;
+}
+
+export type SetUpgradePlanSettingsData = UpgradePlanDto;
+
+export type SetUpgradePlanSettingsError = ErrorResponseDto;
+
+export interface PinUpgradeParams {
+  playerTag: string;
+  itemId: number;
+}
+
+export type PinUpgradeData = UpgradePlanDto;
+
+export type PinUpgradeError = ErrorResponseDto;
+
+export interface UnpinUpgradeParams {
+  playerTag: string;
+  itemId: number;
+}
+
+export type UnpinUpgradeData = UpgradePlanDto;
+
+export type UnpinUpgradeError = ErrorResponseDto;
+
+export interface StartUpgradeParams {
+  playerTag: string;
+}
+
+export type StartUpgradeData = UpgradePlanDto;
+
+export type StartUpgradeError = ErrorResponseDto;
+
+export interface UnstartUpgradeParams {
+  playerTag: string;
+  itemId: number;
+}
+
+export type UnstartUpgradeData = UpgradePlanDto;
+
+export type UnstartUpgradeError = ErrorResponseDto;
+
+export interface MarkDailyTimerUsedParams {
+  timer:
+    | "apprentice"
+    | "labAssistant"
+    | "alchemist"
+    | "starBonus"
+    | "capitalGold";
+  playerTag: string;
+}
+
+export type MarkDailyTimerUsedData = UpgradePlanDto;
+
+export type MarkDailyTimerUsedError = ErrorResponseDto;
+
+export interface ClearDailyTimerParams {
+  timer:
+    | "apprentice"
+    | "labAssistant"
+    | "alchemist"
+    | "starBonus"
+    | "capitalGold";
+  playerTag: string;
+}
+
+export type ClearDailyTimerData = UpgradePlanDto;
+
+export type ClearDailyTimerError = ErrorResponseDto;
+
+export type SavePushSubscriptionData = ResultOkDto;
+
+export type SavePushSubscriptionError = ErrorResponseDto;
+
+export interface RemovePushSubscriptionParams {
+  /** @format uri */
+  endpoint: string;
+}
+
+export type RemovePushSubscriptionData = ResultOkDto;
+
+export type RemovePushSubscriptionError = ErrorResponseDto;
 
 export interface GetGuildClansParams {
   guildId: string;
@@ -5328,6 +5962,25 @@ export interface DeleteTicketPanelParams {
 export type DeleteTicketPanelData = TicketsDto;
 
 export type DeleteTicketPanelError = ErrorResponseDto;
+
+export interface CreateTicketPanelPostParams {
+  guildId: string;
+  panelId: string;
+}
+
+export type CreateTicketPanelPostData = TicketPanelPostDto;
+
+export type CreateTicketPanelPostError = ErrorResponseDto;
+
+export interface GetTicketPanelPostParams {
+  guildId: string;
+  panelId: string;
+  postId: string;
+}
+
+export type GetTicketPanelPostData = TicketPanelPostDto;
+
+export type GetTicketPanelPostError = ErrorResponseDto;
 
 export interface AddTicketTypeParams {
   guildId: string;
@@ -5896,6 +6549,33 @@ export namespace Clans {
   }
 
   /**
+   * @description Covers members in Legend League, newest battle first. Battles show up a few minutes after they end.
+   * @tags Clans
+   * @name GetClanLegendBattles
+   * @summary List a clan's legend battles for one day · cached 1m
+   * @request GET:/clans/{clanTag}/legend-battles
+   * @secure
+   * @response `200` `GetClanLegendBattlesData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetClanLegendBattles {
+    export type RequestParams = {
+      clanTag: string;
+    };
+    export type RequestQuery = {
+      /**
+       * The battle day, which starts at 05:00 UTC. Defaults to the current one.
+       * @pattern ^\d{4}-\d{2}-\d{2}$
+       * @example "2026-11-15"
+       */
+      battleDate?: string;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetClanLegendBattlesData;
+  }
+
+  /**
    * @description Covers members in Legend League. Members with no battles logged that day are left out.
    * @tags Clans
    * @name GetClanDailyLegendBattles
@@ -6373,7 +7053,7 @@ export namespace Legends {
    * @description Attacks and 3-star attacks on each game day of a season and the season before it, across every legend player ClashPerk tracks.
    * @tags Legends
    * @name GetLegendTripleRates
-   * @summary Get the daily Legend League 3-star rate · cached 30m
+   * @summary Get the daily Legend League 3-star rate · cached 5m, edge stale 24h
    * @request GET:/legends/triple-rates
    * @secure
    * @response `200` `GetLegendTripleRatesData`
@@ -6872,6 +7552,310 @@ export namespace Events {
     export type RequestHeaders = {};
     export type ResponseBody = GetUpcomingEventsData;
   }
+
+  /**
+   * @description Goblin Builder and Goblin Researcher events, and time and cost discounts, that the upgrade planner plans around.
+   * @tags Events
+   * @name GetPlannerEvents
+   * @summary List current and upcoming builder and research events · cached 1m
+   * @request GET:/events/planner
+   * @secure
+   * @response `200` `GetPlannerEventsData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetPlannerEvents {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetPlannerEventsData;
+  }
+}
+
+export namespace Admin {
+  /**
+   * No description
+   * @tags Admin
+   * @name ListPlannerEvents
+   * @summary List every builder and research event
+   * @request GET:/admin/planner-events
+   * @secure
+   * @response `200` `ListPlannerEventsData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace ListPlannerEvents {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = ListPlannerEventsData;
+  }
+
+  /**
+   * @description A discount needs its percent. A Goblin Builder or Goblin Researcher takes none.
+   * @tags Admin
+   * @name CreatePlannerEvent
+   * @summary Add a builder or research event
+   * @request POST:/admin/planner-events
+   * @secure
+   * @response `201` `CreatePlannerEventData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace CreatePlannerEvent {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = PlannerEventInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = CreatePlannerEventData;
+  }
+
+  /**
+   * No description
+   * @tags Admin
+   * @name UpdatePlannerEvent
+   * @summary Change a builder or research event
+   * @request PUT:/admin/planner-events/{eventId}
+   * @secure
+   * @response `200` `UpdatePlannerEventData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace UpdatePlannerEvent {
+    export type RequestParams = {
+      eventId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = PlannerEventInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = UpdatePlannerEventData;
+  }
+
+  /**
+   * No description
+   * @tags Admin
+   * @name DeletePlannerEvent
+   * @summary Delete a builder or research event
+   * @request DELETE:/admin/planner-events/{eventId}
+   * @secure
+   * @response `200` `DeletePlannerEventData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace DeletePlannerEvent {
+    export type RequestParams = {
+      eventId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = DeletePlannerEventData;
+  }
+
+  /**
+   * @description Clans, auto-roles, logs, reminders, rosters and other settings, with role and channel names when the bot can see the server.
+   * @tags Admin
+   * @name GetServerSetup
+   * @summary Get everything a server has set up · cached 1m, server only
+   * @request GET:/admin/guilds/{guildId}/setup
+   * @secure
+   * @response `200` `GetServerSetupData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetServerSetup {
+    export type RequestParams = {
+      guildId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetServerSetupData;
+  }
+
+  /**
+   * No description
+   * @tags Admin
+   * @name ListBetaGuilds
+   * @summary List beta servers
+   * @request GET:/admin/beta-guilds
+   * @secure
+   * @response `200` `ListBetaGuildsData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace ListBetaGuilds {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = ListBetaGuildsData;
+  }
+
+  /**
+   * @description Servers that are already in the beta are left as they are, with their original note.
+   * @tags Admin
+   * @name AddBetaGuilds
+   * @summary Add servers to the beta
+   * @request POST:/admin/beta-guilds
+   * @secure
+   * @response `201` `AddBetaGuildsData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace AddBetaGuilds {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = AddBetaGuildsInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = AddBetaGuildsData;
+  }
+
+  /**
+   * No description
+   * @tags Admin
+   * @name RemoveBetaGuild
+   * @summary Remove a server from the beta
+   * @request DELETE:/admin/beta-guilds/{guildId}
+   * @secure
+   * @response `200` `RemoveBetaGuildData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace RemoveBetaGuild {
+    export type RequestParams = {
+      guildId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = RemoveBetaGuildData;
+  }
+
+  /**
+   * No description
+   * @tags Admin
+   * @name ListSubscribers
+   * @summary List Patreon and manual subscriptions
+   * @request GET:/admin/subscribers
+   * @secure
+   * @response `200` `ListSubscribersData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace ListSubscribers {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = ListSubscribersData;
+  }
+
+  /**
+   * @description For payments an admin has checked by hand, such as Ko-fi or PayPal. A user can only have one active manual subscription.
+   * @tags Admin
+   * @name GrantSubscription
+   * @summary Grant a subscription by hand
+   * @request POST:/admin/subscribers
+   * @secure
+   * @response `201` `GrantSubscriptionData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GrantSubscription {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = GrantSubscriptionInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = GrantSubscriptionData;
+  }
+
+  /**
+   * @description Use it to extend, renew, change the plan of or add servers to a manual subscription. Patreon subscriptions can't be changed here.
+   * @tags Admin
+   * @name UpdateSubscription
+   * @summary Update a manual subscription
+   * @request PATCH:/admin/subscribers/{id}
+   * @secure
+   * @response `200` `UpdateSubscriptionData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace UpdateSubscription {
+    export type RequestParams = {
+      id: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = UpdateSubscriptionInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = UpdateSubscriptionData;
+  }
+
+  /**
+   * No description
+   * @tags Admin
+   * @name ListDevelopers
+   * @summary List developer accounts
+   * @request GET:/admin/developers
+   * @secure
+   * @response `200` `ListDevelopersData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace ListDevelopers {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = ListDevelopersData;
+  }
+
+  /**
+   * @description The response includes the new account's passkey. Save it, because it's only shown once. Admin accounts can't be created here.
+   * @tags Admin
+   * @name AddDeveloper
+   * @summary Add a developer account
+   * @request POST:/admin/developers
+   * @secure
+   * @response `201` `AddDeveloperData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace AddDeveloper {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = AddDeveloperInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = AddDeveloperData;
+  }
+
+  /**
+   * @description The new roles take effect the next time the developer logs in. Admin accounts can't be changed.
+   * @tags Admin
+   * @name UpdateDeveloperRoles
+   * @summary Change a developer's roles
+   * @request PATCH:/admin/developers/{userId}
+   * @secure
+   * @response `200` `UpdateDeveloperRolesData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace UpdateDeveloperRoles {
+    export type RequestParams = {
+      userId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = EditDeveloperInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = UpdateDeveloperRolesData;
+  }
+
+  /**
+   * @description The passkey stops working right away. Tokens already issued keep working until they expire, which takes up to 2 hours. Admin accounts can't be revoked.
+   * @tags Admin
+   * @name RevokeDeveloper
+   * @summary Revoke a developer account
+   * @request DELETE:/admin/developers/{userId}
+   * @secure
+   * @response `200` `RevokeDeveloperData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace RevokeDeveloper {
+    export type RequestParams = {
+      userId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = RevokeDeveloperData;
+  }
 }
 
 export namespace Rosters {
@@ -7213,7 +8197,7 @@ export namespace Giveaways {
   }
 
   /**
-   * @description ClashPerk posts it in the channel within a few seconds. Set the end time as a date or epoch milliseconds, up to 60 days ahead. The banner can be an uploaded link or any public picture, which ClashPerk copies as WebP.
+   * @description ClashPerk posts it in the channel within a few seconds. Set the end time as a date or epoch milliseconds, up to 60 days ahead. The banner can be an uploaded link or any public picture, which ClashPerk copies as WebP. Role, @everyone and @here mentions in the announcement ping once, when it posts.
    * @tags Giveaways
    * @name CreateGiveaway
    * @summary Create a giveaway
@@ -7254,7 +8238,7 @@ export namespace Giveaways {
   }
 
   /**
-   * @description Attach the posted message ID, or change the prize, winners, end time, text, clans or banner. ClashPerk updates the posted message within a few seconds.
+   * @description Attach the posted message ID, or change the prize, winners, end time, text, announcement, clans or banner. ClashPerk updates the posted message within a few seconds. A changed announcement does not ping again.
    * @tags Giveaways
    * @name UpdateGiveaway
    * @summary Update a giveaway
@@ -7686,6 +8670,322 @@ export namespace Users {
     export type RequestBody = never;
     export type RequestHeaders = {};
     export type ResponseBody = RemoveGameExportData;
+  }
+
+  /**
+   * @description Links, bookmarks, the default clan, the timezone and game exports move to the Discord user. The Discord user keeps their own default clan and timezone.
+   * @tags Users
+   * @name MergeUser
+   * @summary Move a user's links and settings to their Discord account
+   * @request POST:/users/{userId}/merge
+   * @secure
+   * @response `201` `MergeUserData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace MergeUser {
+    export type RequestParams = {
+      /** The dashboard user who signed in without Discord. */
+      userId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = MergeUserInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = MergeUserData;
+  }
+
+  /**
+   * No description
+   * @tags Users
+   * @name GetPlannerPreferences
+   * @summary Get your upgrade planner routine
+   * @request GET:/users/me/upgrade-planner
+   * @secure
+   * @response `200` `GetPlannerPreferencesData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetPlannerPreferences {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetPlannerPreferencesData;
+  }
+
+  /**
+   * @description Every account plans around it. Upgrades only start outside these times.
+   * @tags Users
+   * @name SetPlannerRoutine
+   * @summary Set when you sleep and are busy
+   * @request PUT:/users/me/upgrade-planner/routine
+   * @secure
+   * @response `200` `SetPlannerRoutineData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace SetPlannerRoutine {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = PlannerRoutineInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = SetPlannerRoutineData;
+  }
+
+  /**
+   * @description Alerts cover every account with a saved game export.
+   * @tags Users
+   * @name SetPlannerAlerts
+   * @summary Choose your upgrade planner alerts
+   * @request PUT:/users/me/upgrade-planner/alerts
+   * @secure
+   * @response `200` `SetPlannerAlertsData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace SetPlannerAlerts {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = AlertSettingsInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = SetPlannerAlertsData;
+  }
+
+  /**
+   * @description Planned from your saved game export of the account.
+   * @tags Users
+   * @name GetUpgradePlan
+   * @summary Get an account's upgrade plan
+   * @request GET:/users/me/upgrade-planner/{playerTag}
+   * @secure
+   * @response `200` `GetUpgradePlanData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetUpgradePlan {
+    export type RequestParams = {
+      playerTag: string;
+    };
+    export type RequestQuery = {
+      /**
+       * Upgrades that end within this many days.
+       * @min 1
+       * @max 400
+       */
+      days?: number;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetUpgradePlanData;
+  }
+
+  /**
+   * @description Plans the next Town Hall started on the first free builder, and again once builders run out of other work.
+   * @tags Users
+   * @name GetNextHallPlan
+   * @summary Compare when to upgrade the Town Hall
+   * @request GET:/users/me/upgrade-planner/{playerTag}/next-hall
+   * @secure
+   * @response `200` `GetNextHallPlanData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetNextHallPlan {
+    export type RequestParams = {
+      playerTag: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetNextHallPlanData;
+  }
+
+  /**
+   * No description
+   * @tags Users
+   * @name SetUpgradePlanSettings
+   * @summary Set an account's upgrade goal and boosts
+   * @request PUT:/users/me/upgrade-planner/{playerTag}/settings
+   * @secure
+   * @response `200` `SetUpgradePlanSettingsData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace SetUpgradePlanSettings {
+    export type RequestParams = {
+      playerTag: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = PlanSettingsInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = SetUpgradePlanSettingsData;
+  }
+
+  /**
+   * No description
+   * @tags Users
+   * @name PinUpgrade
+   * @summary Pin an upgrade to start next
+   * @request PUT:/users/me/upgrade-planner/{playerTag}/pins/{itemId}
+   * @secure
+   * @response `200` `PinUpgradeData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace PinUpgrade {
+    export type RequestParams = {
+      playerTag: string;
+      itemId: number;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = PinUpgradeData;
+  }
+
+  /**
+   * No description
+   * @tags Users
+   * @name UnpinUpgrade
+   * @summary Unpin an upgrade
+   * @request DELETE:/users/me/upgrade-planner/{playerTag}/pins/{itemId}
+   * @secure
+   * @response `200` `UnpinUpgradeData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace UnpinUpgrade {
+    export type RequestParams = {
+      playerTag: string;
+      itemId: number;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = UnpinUpgradeData;
+  }
+
+  /**
+   * @description The plan counts it until a newer game export includes it.
+   * @tags Users
+   * @name StartUpgrade
+   * @summary Mark an upgrade as started
+   * @request POST:/users/me/upgrade-planner/{playerTag}/started
+   * @secure
+   * @response `201` `StartUpgradeData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace StartUpgrade {
+    export type RequestParams = {
+      playerTag: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = StartedUpgradeInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = StartUpgradeData;
+  }
+
+  /**
+   * No description
+   * @tags Users
+   * @name UnstartUpgrade
+   * @summary Undo marking an upgrade as started
+   * @request DELETE:/users/me/upgrade-planner/{playerTag}/started/{itemId}
+   * @secure
+   * @response `200` `UnstartUpgradeData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace UnstartUpgrade {
+    export type RequestParams = {
+      playerTag: string;
+      itemId: number;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = UnstartUpgradeData;
+  }
+
+  /**
+   * @description It counts as used now and is ready again a day later.
+   * @tags Users
+   * @name MarkDailyTimerUsed
+   * @summary Mark a daily timer as used
+   * @request POST:/users/me/upgrade-planner/{playerTag}/timers/{timer}
+   * @secure
+   * @response `201` `MarkDailyTimerUsedData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace MarkDailyTimerUsed {
+    export type RequestParams = {
+      timer:
+        | "apprentice"
+        | "labAssistant"
+        | "alchemist"
+        | "starBonus"
+        | "capitalGold";
+      playerTag: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = MarkDailyTimerUsedData;
+  }
+
+  /**
+   * No description
+   * @tags Users
+   * @name ClearDailyTimer
+   * @summary Clear a daily timer
+   * @request DELETE:/users/me/upgrade-planner/{playerTag}/timers/{timer}
+   * @secure
+   * @response `200` `ClearDailyTimerData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace ClearDailyTimer {
+    export type RequestParams = {
+      timer:
+        | "apprentice"
+        | "labAssistant"
+        | "alchemist"
+        | "starBonus"
+        | "capitalGold";
+      playerTag: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = ClearDailyTimerData;
+  }
+
+  /**
+   * @description Send the browser's push subscription. Each device is saved once.
+   * @tags Users
+   * @name SavePushSubscription
+   * @summary Get notifications on this device
+   * @request PUT:/users/me/push-subscriptions
+   * @secure
+   * @response `200` `SavePushSubscriptionData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace SavePushSubscription {
+    export type RequestParams = {};
+    export type RequestQuery = {};
+    export type RequestBody = PushSubscriptionInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = SavePushSubscriptionData;
+  }
+
+  /**
+   * No description
+   * @tags Users
+   * @name RemovePushSubscription
+   * @summary Stop notifications on a device
+   * @request DELETE:/users/me/push-subscriptions
+   * @secure
+   * @response `200` `RemovePushSubscriptionData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace RemovePushSubscription {
+    export type RequestParams = {};
+    export type RequestQuery = {
+      /** @format uri */
+      endpoint: string;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = RemovePushSubscriptionData;
   }
 }
 
@@ -8843,6 +10143,49 @@ export namespace Tickets {
   }
 
   /**
+   * @description ClashPerk posts it within a few seconds, like `/ticket post`. Get the post to see when it went out or why it failed.
+   * @tags Tickets
+   * @name CreateTicketPanelPost
+   * @summary Post a ticket panel in a channel
+   * @request POST:/tickets/{guildId}/panels/{panelId}/posts
+   * @secure
+   * @response `201` `CreateTicketPanelPostData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace CreateTicketPanelPost {
+    export type RequestParams = {
+      guildId: string;
+      panelId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = CreateTicketPanelPostInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = CreateTicketPanelPostData;
+  }
+
+  /**
+   * No description
+   * @tags Tickets
+   * @name GetTicketPanelPost
+   * @summary Get a ticket panel post
+   * @request GET:/tickets/{guildId}/panels/{panelId}/posts/{postId}
+   * @secure
+   * @response `200` `GetTicketPanelPostData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetTicketPanelPost {
+    export type RequestParams = {
+      guildId: string;
+      panelId: string;
+      postId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetTicketPanelPostData;
+  }
+
+  /**
    * @description A panel can have up to 25 ticket types.
    * @tags Tickets
    * @name AddTicketType
@@ -9197,216 +10540,6 @@ export namespace Reminders {
   }
 }
 
-export namespace Admin {
-  /**
-   * @description Clans, auto-roles, logs, reminders, rosters and other settings, with role and channel names when the bot can see the server.
-   * @tags Admin
-   * @name GetServerSetup
-   * @summary Get everything a server has set up · cached 1m, server only
-   * @request GET:/admin/guilds/{guildId}/setup
-   * @secure
-   * @response `200` `GetServerSetupData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace GetServerSetup {
-    export type RequestParams = {
-      guildId: string;
-    };
-    export type RequestQuery = {};
-    export type RequestBody = never;
-    export type RequestHeaders = {};
-    export type ResponseBody = GetServerSetupData;
-  }
-
-  /**
-   * No description
-   * @tags Admin
-   * @name ListBetaGuilds
-   * @summary List beta servers
-   * @request GET:/admin/beta-guilds
-   * @secure
-   * @response `200` `ListBetaGuildsData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace ListBetaGuilds {
-    export type RequestParams = {};
-    export type RequestQuery = {};
-    export type RequestBody = never;
-    export type RequestHeaders = {};
-    export type ResponseBody = ListBetaGuildsData;
-  }
-
-  /**
-   * @description Servers that are already in the beta are left as they are, with their original note.
-   * @tags Admin
-   * @name AddBetaGuilds
-   * @summary Add servers to the beta
-   * @request POST:/admin/beta-guilds
-   * @secure
-   * @response `201` `AddBetaGuildsData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace AddBetaGuilds {
-    export type RequestParams = {};
-    export type RequestQuery = {};
-    export type RequestBody = AddBetaGuildsInput;
-    export type RequestHeaders = {};
-    export type ResponseBody = AddBetaGuildsData;
-  }
-
-  /**
-   * No description
-   * @tags Admin
-   * @name RemoveBetaGuild
-   * @summary Remove a server from the beta
-   * @request DELETE:/admin/beta-guilds/{guildId}
-   * @secure
-   * @response `200` `RemoveBetaGuildData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace RemoveBetaGuild {
-    export type RequestParams = {
-      guildId: string;
-    };
-    export type RequestQuery = {};
-    export type RequestBody = never;
-    export type RequestHeaders = {};
-    export type ResponseBody = RemoveBetaGuildData;
-  }
-
-  /**
-   * No description
-   * @tags Admin
-   * @name ListSubscribers
-   * @summary List Patreon and manual subscriptions
-   * @request GET:/admin/subscribers
-   * @secure
-   * @response `200` `ListSubscribersData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace ListSubscribers {
-    export type RequestParams = {};
-    export type RequestQuery = {};
-    export type RequestBody = never;
-    export type RequestHeaders = {};
-    export type ResponseBody = ListSubscribersData;
-  }
-
-  /**
-   * @description For payments an admin has checked by hand, such as Ko-fi or PayPal. A user can only have one active manual subscription.
-   * @tags Admin
-   * @name GrantSubscription
-   * @summary Grant a subscription by hand
-   * @request POST:/admin/subscribers
-   * @secure
-   * @response `201` `GrantSubscriptionData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace GrantSubscription {
-    export type RequestParams = {};
-    export type RequestQuery = {};
-    export type RequestBody = GrantSubscriptionInput;
-    export type RequestHeaders = {};
-    export type ResponseBody = GrantSubscriptionData;
-  }
-
-  /**
-   * @description Use it to extend, renew, change the plan of or add servers to a manual subscription. Patreon subscriptions can't be changed here.
-   * @tags Admin
-   * @name UpdateSubscription
-   * @summary Update a manual subscription
-   * @request PATCH:/admin/subscribers/{id}
-   * @secure
-   * @response `200` `UpdateSubscriptionData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace UpdateSubscription {
-    export type RequestParams = {
-      id: string;
-    };
-    export type RequestQuery = {};
-    export type RequestBody = UpdateSubscriptionInput;
-    export type RequestHeaders = {};
-    export type ResponseBody = UpdateSubscriptionData;
-  }
-
-  /**
-   * No description
-   * @tags Admin
-   * @name ListDevelopers
-   * @summary List developer accounts
-   * @request GET:/admin/developers
-   * @secure
-   * @response `200` `ListDevelopersData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace ListDevelopers {
-    export type RequestParams = {};
-    export type RequestQuery = {};
-    export type RequestBody = never;
-    export type RequestHeaders = {};
-    export type ResponseBody = ListDevelopersData;
-  }
-
-  /**
-   * @description The response includes the new account's passkey. Save it, because it's only shown once. Admin accounts can't be created here.
-   * @tags Admin
-   * @name AddDeveloper
-   * @summary Add a developer account
-   * @request POST:/admin/developers
-   * @secure
-   * @response `201` `AddDeveloperData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace AddDeveloper {
-    export type RequestParams = {};
-    export type RequestQuery = {};
-    export type RequestBody = AddDeveloperInput;
-    export type RequestHeaders = {};
-    export type ResponseBody = AddDeveloperData;
-  }
-
-  /**
-   * @description The new roles take effect the next time the developer logs in. Admin accounts can't be changed.
-   * @tags Admin
-   * @name UpdateDeveloperRoles
-   * @summary Change a developer's roles
-   * @request PATCH:/admin/developers/{userId}
-   * @secure
-   * @response `200` `UpdateDeveloperRolesData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace UpdateDeveloperRoles {
-    export type RequestParams = {
-      userId: string;
-    };
-    export type RequestQuery = {};
-    export type RequestBody = EditDeveloperInput;
-    export type RequestHeaders = {};
-    export type ResponseBody = UpdateDeveloperRolesData;
-  }
-
-  /**
-   * @description The passkey stops working right away. Tokens already issued keep working until they expire, which takes up to 2 hours. Admin accounts can't be revoked.
-   * @tags Admin
-   * @name RevokeDeveloper
-   * @summary Revoke a developer account
-   * @request DELETE:/admin/developers/{userId}
-   * @secure
-   * @response `200` `RevokeDeveloperData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace RevokeDeveloper {
-    export type RequestParams = {
-      userId: string;
-    };
-    export type RequestQuery = {};
-    export type RequestBody = never;
-    export type RequestHeaders = {};
-    export type ResponseBody = RevokeDeveloperData;
-  }
-}
-
 export namespace Exports {
   /**
    * @description For a scheduled export, the sheet already made for the same server and clans is returned instead of a new one.
@@ -9623,7 +10756,7 @@ export class HttpClient<SecurityDataType = unknown> {
 
 /**
  * @title ClashPerk Discord Bot API
- * @version v2.0.195
+ * @version v2.0.212
  * @baseUrl /v1
  * @contact
  *
@@ -10046,6 +11179,30 @@ export class Api<SecurityDataType extends unknown> {
       this.http.request<GetClanLastSeenData, GetClanLastSeenError>({
         path: `/clans/${clanTag}/lastseen`,
         method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Covers members in Legend League, newest battle first. Battles show up a few minutes after they end.
+     *
+     * @tags Clans
+     * @name GetClanLegendBattles
+     * @summary List a clan's legend battles for one day · cached 1m
+     * @request GET:/clans/{clanTag}/legend-battles
+     * @secure
+     * @response `200` `GetClanLegendBattlesData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getClanLegendBattles: (
+      { clanTag, ...query }: GetClanLegendBattlesParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetClanLegendBattlesData, GetClanLegendBattlesError>({
+        path: `/clans/${clanTag}/legend-battles`,
+        method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,
@@ -10550,7 +11707,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Legends
      * @name GetLegendTripleRates
-     * @summary Get the daily Legend League 3-star rate · cached 30m
+     * @summary Get the daily Legend League 3-star rate · cached 5m, edge stale 24h
      * @request GET:/legends/triple-rates
      * @secure
      * @response `200` `GetLegendTripleRatesData`
@@ -11034,6 +12191,367 @@ export class Api<SecurityDataType extends unknown> {
         format: "json",
         ...params,
       }),
+
+    /**
+     * @description Goblin Builder and Goblin Researcher events, and time and cost discounts, that the upgrade planner plans around.
+     *
+     * @tags Events
+     * @name GetPlannerEvents
+     * @summary List current and upcoming builder and research events · cached 1m
+     * @request GET:/events/planner
+     * @secure
+     * @response `200` `GetPlannerEventsData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getPlannerEvents: (params: RequestParams = {}) =>
+      this.http.request<GetPlannerEventsData, GetPlannerEventsError>({
+        path: `/events/planner`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+  };
+  admin = {
+    /**
+     * No description
+     *
+     * @tags Admin
+     * @name ListPlannerEvents
+     * @summary List every builder and research event
+     * @request GET:/admin/planner-events
+     * @secure
+     * @response `200` `ListPlannerEventsData`
+     * @response `500` `ErrorResponseDto`
+     */
+    listPlannerEvents: (params: RequestParams = {}) =>
+      this.http.request<ListPlannerEventsData, ListPlannerEventsError>({
+        path: `/admin/planner-events`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description A discount needs its percent. A Goblin Builder or Goblin Researcher takes none.
+     *
+     * @tags Admin
+     * @name CreatePlannerEvent
+     * @summary Add a builder or research event
+     * @request POST:/admin/planner-events
+     * @secure
+     * @response `201` `CreatePlannerEventData`
+     * @response `500` `ErrorResponseDto`
+     */
+    createPlannerEvent: (data: PlannerEventInput, params: RequestParams = {}) =>
+      this.http.request<CreatePlannerEventData, CreatePlannerEventError>({
+        path: `/admin/planner-events`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Admin
+     * @name UpdatePlannerEvent
+     * @summary Change a builder or research event
+     * @request PUT:/admin/planner-events/{eventId}
+     * @secure
+     * @response `200` `UpdatePlannerEventData`
+     * @response `500` `ErrorResponseDto`
+     */
+    updatePlannerEvent: (
+      { eventId }: UpdatePlannerEventParams,
+      data: PlannerEventInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<UpdatePlannerEventData, UpdatePlannerEventError>({
+        path: `/admin/planner-events/${eventId}`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Admin
+     * @name DeletePlannerEvent
+     * @summary Delete a builder or research event
+     * @request DELETE:/admin/planner-events/{eventId}
+     * @secure
+     * @response `200` `DeletePlannerEventData`
+     * @response `500` `ErrorResponseDto`
+     */
+    deletePlannerEvent: (
+      { eventId }: DeletePlannerEventParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<DeletePlannerEventData, DeletePlannerEventError>({
+        path: `/admin/planner-events/${eventId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
+     * @description Clans, auto-roles, logs, reminders, rosters and other settings, with role and channel names when the bot can see the server.
+     *
+     * @tags Admin
+     * @name GetServerSetup
+     * @summary Get everything a server has set up · cached 1m, server only
+     * @request GET:/admin/guilds/{guildId}/setup
+     * @secure
+     * @response `200` `GetServerSetupData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getServerSetup: (
+      { guildId }: GetServerSetupParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetServerSetupData, GetServerSetupError>({
+        path: `/admin/guilds/${guildId}/setup`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Admin
+     * @name ListBetaGuilds
+     * @summary List beta servers
+     * @request GET:/admin/beta-guilds
+     * @secure
+     * @response `200` `ListBetaGuildsData`
+     * @response `500` `ErrorResponseDto`
+     */
+    listBetaGuilds: (params: RequestParams = {}) =>
+      this.http.request<ListBetaGuildsData, ListBetaGuildsError>({
+        path: `/admin/beta-guilds`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Servers that are already in the beta are left as they are, with their original note.
+     *
+     * @tags Admin
+     * @name AddBetaGuilds
+     * @summary Add servers to the beta
+     * @request POST:/admin/beta-guilds
+     * @secure
+     * @response `201` `AddBetaGuildsData`
+     * @response `500` `ErrorResponseDto`
+     */
+    addBetaGuilds: (data: AddBetaGuildsInput, params: RequestParams = {}) =>
+      this.http.request<AddBetaGuildsData, AddBetaGuildsError>({
+        path: `/admin/beta-guilds`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Admin
+     * @name RemoveBetaGuild
+     * @summary Remove a server from the beta
+     * @request DELETE:/admin/beta-guilds/{guildId}
+     * @secure
+     * @response `200` `RemoveBetaGuildData`
+     * @response `500` `ErrorResponseDto`
+     */
+    removeBetaGuild: (
+      { guildId }: RemoveBetaGuildParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<RemoveBetaGuildData, RemoveBetaGuildError>({
+        path: `/admin/beta-guilds/${guildId}`,
+        method: "DELETE",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Admin
+     * @name ListSubscribers
+     * @summary List Patreon and manual subscriptions
+     * @request GET:/admin/subscribers
+     * @secure
+     * @response `200` `ListSubscribersData`
+     * @response `500` `ErrorResponseDto`
+     */
+    listSubscribers: (params: RequestParams = {}) =>
+      this.http.request<ListSubscribersData, ListSubscribersError>({
+        path: `/admin/subscribers`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description For payments an admin has checked by hand, such as Ko-fi or PayPal. A user can only have one active manual subscription.
+     *
+     * @tags Admin
+     * @name GrantSubscription
+     * @summary Grant a subscription by hand
+     * @request POST:/admin/subscribers
+     * @secure
+     * @response `201` `GrantSubscriptionData`
+     * @response `500` `ErrorResponseDto`
+     */
+    grantSubscription: (
+      data: GrantSubscriptionInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GrantSubscriptionData, GrantSubscriptionError>({
+        path: `/admin/subscribers`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Use it to extend, renew, change the plan of or add servers to a manual subscription. Patreon subscriptions can't be changed here.
+     *
+     * @tags Admin
+     * @name UpdateSubscription
+     * @summary Update a manual subscription
+     * @request PATCH:/admin/subscribers/{id}
+     * @secure
+     * @response `200` `UpdateSubscriptionData`
+     * @response `500` `ErrorResponseDto`
+     */
+    updateSubscription: (
+      { id }: UpdateSubscriptionParams,
+      data: UpdateSubscriptionInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<UpdateSubscriptionData, UpdateSubscriptionError>({
+        path: `/admin/subscribers/${id}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Admin
+     * @name ListDevelopers
+     * @summary List developer accounts
+     * @request GET:/admin/developers
+     * @secure
+     * @response `200` `ListDevelopersData`
+     * @response `500` `ErrorResponseDto`
+     */
+    listDevelopers: (params: RequestParams = {}) =>
+      this.http.request<ListDevelopersData, ListDevelopersError>({
+        path: `/admin/developers`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description The response includes the new account's passkey. Save it, because it's only shown once. Admin accounts can't be created here.
+     *
+     * @tags Admin
+     * @name AddDeveloper
+     * @summary Add a developer account
+     * @request POST:/admin/developers
+     * @secure
+     * @response `201` `AddDeveloperData`
+     * @response `500` `ErrorResponseDto`
+     */
+    addDeveloper: (data: AddDeveloperInput, params: RequestParams = {}) =>
+      this.http.request<AddDeveloperData, AddDeveloperError>({
+        path: `/admin/developers`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description The new roles take effect the next time the developer logs in. Admin accounts can't be changed.
+     *
+     * @tags Admin
+     * @name UpdateDeveloperRoles
+     * @summary Change a developer's roles
+     * @request PATCH:/admin/developers/{userId}
+     * @secure
+     * @response `200` `UpdateDeveloperRolesData`
+     * @response `500` `ErrorResponseDto`
+     */
+    updateDeveloperRoles: (
+      { userId }: UpdateDeveloperRolesParams,
+      data: EditDeveloperInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<UpdateDeveloperRolesData, UpdateDeveloperRolesError>({
+        path: `/admin/developers/${userId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description The passkey stops working right away. Tokens already issued keep working until they expire, which takes up to 2 hours. Admin accounts can't be revoked.
+     *
+     * @tags Admin
+     * @name RevokeDeveloper
+     * @summary Revoke a developer account
+     * @request DELETE:/admin/developers/{userId}
+     * @secure
+     * @response `200` `RevokeDeveloperData`
+     * @response `500` `ErrorResponseDto`
+     */
+    revokeDeveloper: (
+      { userId }: RevokeDeveloperParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<RevokeDeveloperData, RevokeDeveloperError>({
+        path: `/admin/developers/${userId}`,
+        method: "DELETE",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
   };
   rosters = {
     /**
@@ -11437,7 +12955,7 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
-     * @description ClashPerk posts it in the channel within a few seconds. Set the end time as a date or epoch milliseconds, up to 60 days ahead. The banner can be an uploaded link or any public picture, which ClashPerk copies as WebP.
+     * @description ClashPerk posts it in the channel within a few seconds. Set the end time as a date or epoch milliseconds, up to 60 days ahead. The banner can be an uploaded link or any public picture, which ClashPerk copies as WebP. Role, @everyone and @here mentions in the announcement ping once, when it posts.
      *
      * @tags Giveaways
      * @name CreateGiveaway
@@ -11486,7 +13004,7 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
-     * @description Attach the posted message ID, or change the prize, winners, end time, text, clans or banner. ClashPerk updates the posted message within a few seconds.
+     * @description Attach the posted message ID, or change the prize, winners, end time, text, announcement, clans or banner. ClashPerk updates the posted message within a few seconds. A changed announcement does not ping again.
      *
      * @tags Giveaways
      * @name UpdateGiveaway
@@ -11972,6 +13490,368 @@ export class Api<SecurityDataType extends unknown> {
       this.http.request<RemoveGameExportData, RemoveGameExportError>({
         path: `/users/me/game-exports/${playerTag}`,
         method: "DELETE",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Links, bookmarks, the default clan, the timezone and game exports move to the Discord user. The Discord user keeps their own default clan and timezone.
+     *
+     * @tags Users
+     * @name MergeUser
+     * @summary Move a user's links and settings to their Discord account
+     * @request POST:/users/{userId}/merge
+     * @secure
+     * @response `201` `MergeUserData`
+     * @response `500` `ErrorResponseDto`
+     */
+    mergeUser: (
+      { userId }: MergeUserParams,
+      data: MergeUserInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<MergeUserData, MergeUserError>({
+        path: `/users/${userId}/merge`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users
+     * @name GetPlannerPreferences
+     * @summary Get your upgrade planner routine
+     * @request GET:/users/me/upgrade-planner
+     * @secure
+     * @response `200` `GetPlannerPreferencesData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getPlannerPreferences: (params: RequestParams = {}) =>
+      this.http.request<GetPlannerPreferencesData, GetPlannerPreferencesError>({
+        path: `/users/me/upgrade-planner`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Every account plans around it. Upgrades only start outside these times.
+     *
+     * @tags Users
+     * @name SetPlannerRoutine
+     * @summary Set when you sleep and are busy
+     * @request PUT:/users/me/upgrade-planner/routine
+     * @secure
+     * @response `200` `SetPlannerRoutineData`
+     * @response `500` `ErrorResponseDto`
+     */
+    setPlannerRoutine: (
+      data: PlannerRoutineInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<SetPlannerRoutineData, SetPlannerRoutineError>({
+        path: `/users/me/upgrade-planner/routine`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Alerts cover every account with a saved game export.
+     *
+     * @tags Users
+     * @name SetPlannerAlerts
+     * @summary Choose your upgrade planner alerts
+     * @request PUT:/users/me/upgrade-planner/alerts
+     * @secure
+     * @response `200` `SetPlannerAlertsData`
+     * @response `500` `ErrorResponseDto`
+     */
+    setPlannerAlerts: (data: AlertSettingsInput, params: RequestParams = {}) =>
+      this.http.request<SetPlannerAlertsData, SetPlannerAlertsError>({
+        path: `/users/me/upgrade-planner/alerts`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Planned from your saved game export of the account.
+     *
+     * @tags Users
+     * @name GetUpgradePlan
+     * @summary Get an account's upgrade plan
+     * @request GET:/users/me/upgrade-planner/{playerTag}
+     * @secure
+     * @response `200` `GetUpgradePlanData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getUpgradePlan: (
+      { playerTag, ...query }: GetUpgradePlanParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetUpgradePlanData, GetUpgradePlanError>({
+        path: `/users/me/upgrade-planner/${playerTag}`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Plans the next Town Hall started on the first free builder, and again once builders run out of other work.
+     *
+     * @tags Users
+     * @name GetNextHallPlan
+     * @summary Compare when to upgrade the Town Hall
+     * @request GET:/users/me/upgrade-planner/{playerTag}/next-hall
+     * @secure
+     * @response `200` `GetNextHallPlanData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getNextHallPlan: (
+      { playerTag }: GetNextHallPlanParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetNextHallPlanData, GetNextHallPlanError>({
+        path: `/users/me/upgrade-planner/${playerTag}/next-hall`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users
+     * @name SetUpgradePlanSettings
+     * @summary Set an account's upgrade goal and boosts
+     * @request PUT:/users/me/upgrade-planner/{playerTag}/settings
+     * @secure
+     * @response `200` `SetUpgradePlanSettingsData`
+     * @response `500` `ErrorResponseDto`
+     */
+    setUpgradePlanSettings: (
+      { playerTag }: SetUpgradePlanSettingsParams,
+      data: PlanSettingsInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<
+        SetUpgradePlanSettingsData,
+        SetUpgradePlanSettingsError
+      >({
+        path: `/users/me/upgrade-planner/${playerTag}/settings`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users
+     * @name PinUpgrade
+     * @summary Pin an upgrade to start next
+     * @request PUT:/users/me/upgrade-planner/{playerTag}/pins/{itemId}
+     * @secure
+     * @response `200` `PinUpgradeData`
+     * @response `500` `ErrorResponseDto`
+     */
+    pinUpgrade: (
+      { playerTag, itemId }: PinUpgradeParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<PinUpgradeData, PinUpgradeError>({
+        path: `/users/me/upgrade-planner/${playerTag}/pins/${itemId}`,
+        method: "PUT",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users
+     * @name UnpinUpgrade
+     * @summary Unpin an upgrade
+     * @request DELETE:/users/me/upgrade-planner/{playerTag}/pins/{itemId}
+     * @secure
+     * @response `200` `UnpinUpgradeData`
+     * @response `500` `ErrorResponseDto`
+     */
+    unpinUpgrade: (
+      { playerTag, itemId }: UnpinUpgradeParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<UnpinUpgradeData, UnpinUpgradeError>({
+        path: `/users/me/upgrade-planner/${playerTag}/pins/${itemId}`,
+        method: "DELETE",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description The plan counts it until a newer game export includes it.
+     *
+     * @tags Users
+     * @name StartUpgrade
+     * @summary Mark an upgrade as started
+     * @request POST:/users/me/upgrade-planner/{playerTag}/started
+     * @secure
+     * @response `201` `StartUpgradeData`
+     * @response `500` `ErrorResponseDto`
+     */
+    startUpgrade: (
+      { playerTag }: StartUpgradeParams,
+      data: StartedUpgradeInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<StartUpgradeData, StartUpgradeError>({
+        path: `/users/me/upgrade-planner/${playerTag}/started`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users
+     * @name UnstartUpgrade
+     * @summary Undo marking an upgrade as started
+     * @request DELETE:/users/me/upgrade-planner/{playerTag}/started/{itemId}
+     * @secure
+     * @response `200` `UnstartUpgradeData`
+     * @response `500` `ErrorResponseDto`
+     */
+    unstartUpgrade: (
+      { playerTag, itemId }: UnstartUpgradeParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<UnstartUpgradeData, UnstartUpgradeError>({
+        path: `/users/me/upgrade-planner/${playerTag}/started/${itemId}`,
+        method: "DELETE",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description It counts as used now and is ready again a day later.
+     *
+     * @tags Users
+     * @name MarkDailyTimerUsed
+     * @summary Mark a daily timer as used
+     * @request POST:/users/me/upgrade-planner/{playerTag}/timers/{timer}
+     * @secure
+     * @response `201` `MarkDailyTimerUsedData`
+     * @response `500` `ErrorResponseDto`
+     */
+    markDailyTimerUsed: (
+      { timer, playerTag }: MarkDailyTimerUsedParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<MarkDailyTimerUsedData, MarkDailyTimerUsedError>({
+        path: `/users/me/upgrade-planner/${playerTag}/timers/${timer}`,
+        method: "POST",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users
+     * @name ClearDailyTimer
+     * @summary Clear a daily timer
+     * @request DELETE:/users/me/upgrade-planner/{playerTag}/timers/{timer}
+     * @secure
+     * @response `200` `ClearDailyTimerData`
+     * @response `500` `ErrorResponseDto`
+     */
+    clearDailyTimer: (
+      { timer, playerTag }: ClearDailyTimerParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<ClearDailyTimerData, ClearDailyTimerError>({
+        path: `/users/me/upgrade-planner/${playerTag}/timers/${timer}`,
+        method: "DELETE",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Send the browser's push subscription. Each device is saved once.
+     *
+     * @tags Users
+     * @name SavePushSubscription
+     * @summary Get notifications on this device
+     * @request PUT:/users/me/push-subscriptions
+     * @secure
+     * @response `200` `SavePushSubscriptionData`
+     * @response `500` `ErrorResponseDto`
+     */
+    savePushSubscription: (
+      data: PushSubscriptionInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<SavePushSubscriptionData, SavePushSubscriptionError>({
+        path: `/users/me/push-subscriptions`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Users
+     * @name RemovePushSubscription
+     * @summary Stop notifications on a device
+     * @request DELETE:/users/me/push-subscriptions
+     * @secure
+     * @response `200` `RemovePushSubscriptionData`
+     * @response `500` `ErrorResponseDto`
+     */
+    removePushSubscription: (
+      query: RemovePushSubscriptionParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<
+        RemovePushSubscriptionData,
+        RemovePushSubscriptionError
+      >({
+        path: `/users/me/push-subscriptions`,
+        method: "DELETE",
+        query: query,
         secure: true,
         format: "json",
         ...params,
@@ -13333,6 +15213,55 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
+     * @description ClashPerk posts it within a few seconds, like `/ticket post`. Get the post to see when it went out or why it failed.
+     *
+     * @tags Tickets
+     * @name CreateTicketPanelPost
+     * @summary Post a ticket panel in a channel
+     * @request POST:/tickets/{guildId}/panels/{panelId}/posts
+     * @secure
+     * @response `201` `CreateTicketPanelPostData`
+     * @response `500` `ErrorResponseDto`
+     */
+    createTicketPanelPost: (
+      { guildId, panelId }: CreateTicketPanelPostParams,
+      data: CreateTicketPanelPostInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<CreateTicketPanelPostData, CreateTicketPanelPostError>({
+        path: `/tickets/${guildId}/panels/${panelId}/posts`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Tickets
+     * @name GetTicketPanelPost
+     * @summary Get a ticket panel post
+     * @request GET:/tickets/{guildId}/panels/{panelId}/posts/{postId}
+     * @secure
+     * @response `200` `GetTicketPanelPostData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getTicketPanelPost: (
+      { guildId, panelId, postId }: GetTicketPanelPostParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetTicketPanelPostData, GetTicketPanelPostError>({
+        path: `/tickets/${guildId}/panels/${panelId}/posts/${postId}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description A panel can have up to 25 ticket types.
      *
      * @tags Tickets
@@ -13769,257 +15698,6 @@ export class Api<SecurityDataType extends unknown> {
         path: `/reminders/${guildId}/clan-games/${reminderId}`,
         method: "DELETE",
         secure: true,
-        ...params,
-      }),
-  };
-  admin = {
-    /**
-     * @description Clans, auto-roles, logs, reminders, rosters and other settings, with role and channel names when the bot can see the server.
-     *
-     * @tags Admin
-     * @name GetServerSetup
-     * @summary Get everything a server has set up · cached 1m, server only
-     * @request GET:/admin/guilds/{guildId}/setup
-     * @secure
-     * @response `200` `GetServerSetupData`
-     * @response `500` `ErrorResponseDto`
-     */
-    getServerSetup: (
-      { guildId }: GetServerSetupParams,
-      params: RequestParams = {},
-    ) =>
-      this.http.request<GetServerSetupData, GetServerSetupError>({
-        path: `/admin/guilds/${guildId}/setup`,
-        method: "GET",
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Admin
-     * @name ListBetaGuilds
-     * @summary List beta servers
-     * @request GET:/admin/beta-guilds
-     * @secure
-     * @response `200` `ListBetaGuildsData`
-     * @response `500` `ErrorResponseDto`
-     */
-    listBetaGuilds: (params: RequestParams = {}) =>
-      this.http.request<ListBetaGuildsData, ListBetaGuildsError>({
-        path: `/admin/beta-guilds`,
-        method: "GET",
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description Servers that are already in the beta are left as they are, with their original note.
-     *
-     * @tags Admin
-     * @name AddBetaGuilds
-     * @summary Add servers to the beta
-     * @request POST:/admin/beta-guilds
-     * @secure
-     * @response `201` `AddBetaGuildsData`
-     * @response `500` `ErrorResponseDto`
-     */
-    addBetaGuilds: (data: AddBetaGuildsInput, params: RequestParams = {}) =>
-      this.http.request<AddBetaGuildsData, AddBetaGuildsError>({
-        path: `/admin/beta-guilds`,
-        method: "POST",
-        body: data,
-        secure: true,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Admin
-     * @name RemoveBetaGuild
-     * @summary Remove a server from the beta
-     * @request DELETE:/admin/beta-guilds/{guildId}
-     * @secure
-     * @response `200` `RemoveBetaGuildData`
-     * @response `500` `ErrorResponseDto`
-     */
-    removeBetaGuild: (
-      { guildId }: RemoveBetaGuildParams,
-      params: RequestParams = {},
-    ) =>
-      this.http.request<RemoveBetaGuildData, RemoveBetaGuildError>({
-        path: `/admin/beta-guilds/${guildId}`,
-        method: "DELETE",
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Admin
-     * @name ListSubscribers
-     * @summary List Patreon and manual subscriptions
-     * @request GET:/admin/subscribers
-     * @secure
-     * @response `200` `ListSubscribersData`
-     * @response `500` `ErrorResponseDto`
-     */
-    listSubscribers: (params: RequestParams = {}) =>
-      this.http.request<ListSubscribersData, ListSubscribersError>({
-        path: `/admin/subscribers`,
-        method: "GET",
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description For payments an admin has checked by hand, such as Ko-fi or PayPal. A user can only have one active manual subscription.
-     *
-     * @tags Admin
-     * @name GrantSubscription
-     * @summary Grant a subscription by hand
-     * @request POST:/admin/subscribers
-     * @secure
-     * @response `201` `GrantSubscriptionData`
-     * @response `500` `ErrorResponseDto`
-     */
-    grantSubscription: (
-      data: GrantSubscriptionInput,
-      params: RequestParams = {},
-    ) =>
-      this.http.request<GrantSubscriptionData, GrantSubscriptionError>({
-        path: `/admin/subscribers`,
-        method: "POST",
-        body: data,
-        secure: true,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description Use it to extend, renew, change the plan of or add servers to a manual subscription. Patreon subscriptions can't be changed here.
-     *
-     * @tags Admin
-     * @name UpdateSubscription
-     * @summary Update a manual subscription
-     * @request PATCH:/admin/subscribers/{id}
-     * @secure
-     * @response `200` `UpdateSubscriptionData`
-     * @response `500` `ErrorResponseDto`
-     */
-    updateSubscription: (
-      { id }: UpdateSubscriptionParams,
-      data: UpdateSubscriptionInput,
-      params: RequestParams = {},
-    ) =>
-      this.http.request<UpdateSubscriptionData, UpdateSubscriptionError>({
-        path: `/admin/subscribers/${id}`,
-        method: "PATCH",
-        body: data,
-        secure: true,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * No description
-     *
-     * @tags Admin
-     * @name ListDevelopers
-     * @summary List developer accounts
-     * @request GET:/admin/developers
-     * @secure
-     * @response `200` `ListDevelopersData`
-     * @response `500` `ErrorResponseDto`
-     */
-    listDevelopers: (params: RequestParams = {}) =>
-      this.http.request<ListDevelopersData, ListDevelopersError>({
-        path: `/admin/developers`,
-        method: "GET",
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description The response includes the new account's passkey. Save it, because it's only shown once. Admin accounts can't be created here.
-     *
-     * @tags Admin
-     * @name AddDeveloper
-     * @summary Add a developer account
-     * @request POST:/admin/developers
-     * @secure
-     * @response `201` `AddDeveloperData`
-     * @response `500` `ErrorResponseDto`
-     */
-    addDeveloper: (data: AddDeveloperInput, params: RequestParams = {}) =>
-      this.http.request<AddDeveloperData, AddDeveloperError>({
-        path: `/admin/developers`,
-        method: "POST",
-        body: data,
-        secure: true,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description The new roles take effect the next time the developer logs in. Admin accounts can't be changed.
-     *
-     * @tags Admin
-     * @name UpdateDeveloperRoles
-     * @summary Change a developer's roles
-     * @request PATCH:/admin/developers/{userId}
-     * @secure
-     * @response `200` `UpdateDeveloperRolesData`
-     * @response `500` `ErrorResponseDto`
-     */
-    updateDeveloperRoles: (
-      { userId }: UpdateDeveloperRolesParams,
-      data: EditDeveloperInput,
-      params: RequestParams = {},
-    ) =>
-      this.http.request<UpdateDeveloperRolesData, UpdateDeveloperRolesError>({
-        path: `/admin/developers/${userId}`,
-        method: "PATCH",
-        body: data,
-        secure: true,
-        type: ContentType.Json,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description The passkey stops working right away. Tokens already issued keep working until they expire, which takes up to 2 hours. Admin accounts can't be revoked.
-     *
-     * @tags Admin
-     * @name RevokeDeveloper
-     * @summary Revoke a developer account
-     * @request DELETE:/admin/developers/{userId}
-     * @secure
-     * @response `200` `RevokeDeveloperData`
-     * @response `500` `ErrorResponseDto`
-     */
-    revokeDeveloper: (
-      { userId }: RevokeDeveloperParams,
-      params: RequestParams = {},
-    ) =>
-      this.http.request<RevokeDeveloperData, RevokeDeveloperError>({
-        path: `/admin/developers/${userId}`,
-        method: "DELETE",
-        secure: true,
-        format: "json",
         ...params,
       }),
   };
