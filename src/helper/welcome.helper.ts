@@ -1,3 +1,4 @@
+import { REDDIT_LINK, X_LINK } from '@app/constants';
 import { EmbedBuilder } from 'discord.js';
 import { container } from 'tsyringe';
 import { Client } from '../struct/client.js';
@@ -14,6 +15,7 @@ export const welcomeEmbedMaker = () => {
         `- That's it! You are ready to use the bot!`,
         '',
         `- Join [Support Server](https://discord.clashperk.com) if you need any help or visit our [Website](${dashboardUrl()}) for a guide.`,
+        `- Follow us on [X](${X_LINK}) and [Reddit](${REDDIT_LINK}) for updates and season recaps.`,
         `- If you like the bot, you can support us on [Patreon](https://www.patreon.com/clashperk)`,
         `- Read our [Privacy Policy](https://clashperk.com/privacy) and [Terms](https://clashperk.com/terms).`
       ].join('\n')
