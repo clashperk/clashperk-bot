@@ -33,9 +33,7 @@ import {
   GiveawayView,
   MAX_ANNOUNCEMENT,
   MAX_DESCRIPTION,
-  MAX_TITLE,
-  withRoleMentions,
-  withRoleNames
+  MAX_TITLE
 } from '../../util/giveaways.js';
 
 const MAX_DURATION = 60 * 24 * 60 * 60 * 1000;
@@ -99,10 +97,6 @@ export default class GiveawayCreateCommand extends Command {
     let title: string | null = null;
     let description: string | null = null;
     let announcement: string | null = null;
-    const roles = () =>
-      interaction.guild.roles.cache
-        .filter((role) => role.id !== interaction.guildId)
-        .map((role) => ({ id: role.id, name: role.name }));
 
     const eligibility = (): GiveawayEligibility => {
       if (mode === 'open') return { mode };
@@ -245,7 +239,7 @@ export default class GiveawayCreateCommand extends Command {
         .setRequired(false);
       if (title) titleInput.setValue(title);
       if (description) descriptionInput.setValue(description);
-      if (announcement) announcementInput.setValue(withRoleNames(announcement, roles()));
+      if (announcement) announcementInput.setValue(announcement);
 
       await action.showModal(
         new ModalBuilder()
@@ -262,7 +256,7 @@ export default class GiveawayCreateCommand extends Command {
               .setTextInputComponent(descriptionInput),
             new LabelBuilder()
               .setLabel('Announcement')
-              .setDescription('Posted above the giveaway. Write @Role name or @everyone to ping.')
+              .setDescription('Posted above the giveaway. Markdown works.')
               .setTextInputComponent(announcementInput)
           )
       );
@@ -272,8 +266,7 @@ export default class GiveawayCreateCommand extends Command {
         onSubmit: async (submit) => {
           title = submit.fields.getTextInputValue('title').trim() || null;
           description = submit.fields.getTextInputValue('description').trim() || null;
-          const text = submit.fields.getTextInputValue('announcement').trim();
-          announcement = text ? withRoleMentions(text, roles()) : null;
+          announcement = submit.fields.getTextInputValue('announcement').trim() || null;
           if (submit.isFromMessage()) await submit.update(preview());
         }
       });

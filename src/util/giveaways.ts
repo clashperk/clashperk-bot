@@ -168,28 +168,6 @@ export function giveawayComponents(
   return [new TextDisplayBuilder().setContent(view.announcement), card];
 }
 
-type NamedRole = { id: string; name: string };
-const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** Turns `@Role Name` typed in a modal into a mention. Longer names go first, so "@Clan Staff" beats "@Clan". */
-export function withRoleMentions(text: string, roles: NamedRole[]) {
-  return [...roles]
-    .sort((a, b) => b.name.length - a.name.length)
-    .reduce(
-      (result, role) =>
-        result.replace(new RegExp(`@${escapeRegExp(role.name)}(?!\\w)`, 'gi'), `<@&${role.id}>`),
-      text
-    );
-}
-
-/** The reverse, so a modal shows `@Role Name` again when it reopens. */
-export function withRoleNames(text: string, roles: NamedRole[]) {
-  const names = new Map(roles.map((role) => [role.id, role.name]));
-  return text.replace(/<@&(\d{17,20})>/g, (code, id: string) =>
-    names.has(id) ? `@${names.get(id)}` : code
-  );
-}
-
 /** Who the first post pings: the announcement's roles, and everyone when it says @everyone or @here. */
 export function announcementPings(announcement: string | null): MessageMentionOptions {
   if (!announcement) return NO_PINGS;
