@@ -295,7 +295,7 @@ Fetches the panel from DB and posts `TicketHandler.panelMessage(panel)`: `{ embe
 
 ### Posting from the dashboard
 
-The dashboard calls `POST /tickets/:guildId/panels/:panelId/posts` with a channel. The API checks the server is in the beta and the channel is one of its own, then inserts a `TicketPanelPosts` record with `status: 'pending'`. In production, `TicketHandler.watchPanelPosts` picks up the insert from the change stream. The bot that owns the server (`client.ownsServerRecord`, the same rule as giveaways) sends `panelMessage(panel)` and sets `status: 'posted'` with `messageId`, or `status: 'failed'` with `error`: `panel_deleted`, `missing_channel` or `missing_permissions` (it needs View Channel, Send Messages and Embed Links). Other errors leave it pending: a sweep every 5 minutes retries pending posts between 30 seconds and 1 hour old. The dashboard polls `GET .../posts/:postId` for the result.
+The dashboard calls `POST /tickets/:guildId/panels/:panelId/posts` with a channel. The API checks the channel is one of the server's own, then inserts a `TicketPanelPosts` record with `status: 'pending'`. In production, `TicketHandler.watchPanelPosts` picks up the insert from the change stream. The bot that owns the server (`client.ownsServerRecord`, the same rule as giveaways) sends `panelMessage(panel)` and sets `status: 'posted'` with `messageId`, or `status: 'failed'` with `error`: `panel_deleted`, `missing_channel` or `missing_permissions` (it needs View Channel, Send Messages and Embed Links). Other errors leave it pending: a sweep every 5 minutes retries pending posts between 30 seconds and 1 hour old. The dashboard polls `GET .../posts/:postId` for the result.
 
 ### Display modes
 
