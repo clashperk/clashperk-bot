@@ -19,6 +19,7 @@ import {
 import moment from 'moment';
 import ms from 'ms';
 import { Command } from '../../lib/handlers.js';
+import { logFailures } from '../../util/collectors.js';
 import { hexToNanoId } from '../../util/helper.js';
 
 export default class RemindersEditCommand extends Command {
@@ -399,10 +400,13 @@ export default class RemindersEditCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(customIds)) this.client.components.delete(id);
-      if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(customIds)) this.client.components.delete(id);
+        if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
+      })
+    );
   }
 
   private async clanGamesReminders(
@@ -662,10 +666,13 @@ export default class RemindersEditCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(customIds)) this.client.components.delete(id);
-      if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(customIds)) this.client.components.delete(id);
+        if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
+      })
+    );
   }
 
   private async capitalReminders(
@@ -932,10 +939,13 @@ export default class RemindersEditCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(customIds)) this.client.components.delete(id);
-      if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(customIds)) this.client.components.delete(id);
+        if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
+      })
+    );
   }
 
   private getStatic(dur: number) {
