@@ -1,7 +1,9 @@
+import { DiscordErrorCodes } from '@app/constants';
 import {
   ButtonInteraction,
   ChannelSelectMenuInteraction,
   CommandInteraction,
+  DiscordAPIError,
   DiscordjsError,
   DiscordjsErrorCodes,
   Message,
@@ -15,13 +17,19 @@ import { container } from 'tsyringe';
 import { Client } from '../struct/client.js';
 
 // An expired interaction or deleted message must not become an unhandled rejection.
+// A message the user dismissed or deleted (Unknown Message) is expected, so it's only debug.
 export function logFailures<T extends unknown[]>(
   label: string,
   listener: (...args: T) => Promise<unknown>
 ) {
   return (...args: T) => {
     listener(...args).catch((error: Error) => {
-      container.resolve(Client).logger.error(`${label} ~ ${error.message}`, { label: 'COLLECTOR' });
+      const { logger } = container.resolve(Client);
+      const message = `${label} ~ ${error.message}`;
+      if (error instanceof DiscordAPIError && error.code === DiscordErrorCodes.UNKNOWN_MESSAGE) {
+        return logger.debug(message, { label: 'COLLECTOR' });
+      }
+      logger.error(message, { label: 'COLLECTOR' });
     });
   };
 }
