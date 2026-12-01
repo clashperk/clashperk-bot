@@ -12,6 +12,7 @@ const SHOWN_FIELDS = [
   'prize',
   'title',
   'description',
+  'announcement',
   'imageUrl',
   'winnerCount',
   'endsAt',

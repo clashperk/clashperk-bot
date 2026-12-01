@@ -6,6 +6,7 @@ import {
   escapeMarkdown,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
+  MessageMentionOptions,
   SeparatorBuilder,
   SeparatorSpacingSize,
   TextDisplayBuilder,
@@ -25,6 +26,7 @@ export const isStoredBanner = (url: string | null): url is string =>
 export const DEFAULT_DESCRIPTION = 'Click the button below to enter. Good luck!';
 export const MAX_TITLE = 100;
 export const MAX_DESCRIPTION = 1000;
+export const MAX_ANNOUNCEMENT = 1000;
 /** Mentions in the giveaway message show but never ping. The winner announcement pings. */
 export const NO_PINGS = { parse: [] } as const;
 
@@ -33,6 +35,8 @@ export interface GiveawayView {
   prize: string;
   title: string | null;
   description: string | null;
+  /** Markdown posted above the card. Its mentions ping only when the giveaway is first posted. */
+  announcement: string | null;
   imageUrl: string | null;
   winnerCount: number;
   endsAtMs: number;
@@ -49,6 +53,7 @@ export function viewFromEntity(giveaway: GiveawaysEntity, clanNames: string[] = 
     prize: giveaway.prize,
     title: giveaway.title ?? null,
     description: giveaway.description ?? null,
+    announcement: giveaway.announcement ?? null,
     imageUrl: giveaway.imageUrl,
     winnerCount: giveaway.winnerCount,
     endsAtMs: giveaway.endsAt.getTime(),
@@ -65,6 +70,7 @@ export function viewFromDto(giveaway: GiveawayDto, clanNames: string[] = []): Gi
     prize: giveaway.prize,
     title: giveaway.title,
     description: giveaway.description,
+    announcement: giveaway.announcement,
     imageUrl: giveaway.imageUrl,
     winnerCount: giveaway.winnerCount,
     endsAtMs: giveaway.endsAt,
@@ -153,19 +159,40 @@ function enterButton(giveawayId: string, disabled = false) {
     .setDisabled(disabled);
 }
 
-/** The posted message. A preview shows the same layout with the button switched off. */
-export function buildActiveGiveaway(view: GiveawayView, { preview = false } = {}) {
-  const container = new ContainerBuilder().setAccentColor(0xd99a2b);
+/** The message's components: the announcement, if any, above the giveaway card. */
+export function giveawayComponents(
+  view: Pick<GiveawayView, 'announcement'>,
+  card: ContainerBuilder
+): (TextDisplayBuilder | ContainerBuilder)[] {
+  if (!view.announcement) return [card];
+  return [new TextDisplayBuilder().setContent(view.announcement), card];
+}
+
+/** Who the first post pings: the announcement's roles, and everyone when it says @everyone or @here. */
+export function announcementPings(announcement: string | null): MessageMentionOptions {
+  if (!announcement) return NO_PINGS;
+  const roles = [...new Set([...announcement.matchAll(/<@&(\d{17,20})>/g)].map((m) => m[1]))];
+  const everyone = /@(everyone|here)\b/.test(announcement);
+  return { parse: everyone ? ['everyone'] : [], roles };
+}
+
+/** The heading, the host's text and the banner, which every state of the message keeps. */
+function addHead(container: ContainerBuilder, view: GiveawayView, description: string | null) {
+  const heading = `## ${giveawayTitle(view)}`;
   container.addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(
-      `## ${giveawayTitle(view)}\n${view.description ?? DEFAULT_DESCRIPTION}`
-    )
+    new TextDisplayBuilder().setContent(description ? `${heading}\n${description}` : heading)
   );
   if (view.imageUrl) {
     container.addMediaGalleryComponents(
       new MediaGalleryBuilder().addItems(new MediaGalleryItemBuilder().setURL(view.imageUrl))
     );
   }
+}
+
+/** The posted message. A preview shows the same layout with the button switched off. */
+export function buildActiveGiveaway(view: GiveawayView, { preview = false } = {}) {
+  const container = new ContainerBuilder().setAccentColor(0xd99a2b);
+  addHead(container, view, view.description ?? DEFAULT_DESCRIPTION);
   const endsAt = new Date(view.endsAtMs);
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent(
@@ -183,11 +210,10 @@ export function buildActiveGiveaway(view: GiveawayView, { preview = false } = {}
   return container;
 }
 
-export function buildEndedGiveaway(
-  view: Pick<GiveawayView, 'id' | 'prize' | 'entryCount' | 'eligibility'>,
-  winners: string[]
-) {
+/** The host's heading, text and banner stay. The default "click to enter" line goes. */
+export function buildEndedGiveaway(view: GiveawayView, winners: string[]) {
   const container = new ContainerBuilder();
+  addHead(container, view, view.description);
   const mentions = winners.map((id) => `<@${id}>`);
   const winnerLine = mentions.length
     ? `Winner${mentions.length === 1 ? '' : 's'}: ${joinAnd(mentions)}`
@@ -195,8 +221,7 @@ export function buildEndedGiveaway(
   container.addTextDisplayComponents(
     new TextDisplayBuilder().setContent(
       [
-        `## 🏆 Giveaway ended · ${escapeMarkdown(view.prize)}`,
-        winnerLine,
+        `🏆 **Giveaway ended** · ${winnerLine}`,
         `-# ${entriesLabel(view.entryCount)} · ${oddsNote(view.eligibility)}`
       ].join('\n')
     )
@@ -206,11 +231,11 @@ export function buildEndedGiveaway(
   return container;
 }
 
-export function buildCancelledGiveaway(prize: string) {
-  return new ContainerBuilder().addTextDisplayComponents(
-    new TextDisplayBuilder().setContent(
-      `## 🚫 Giveaway cancelled · ${escapeMarkdown(prize)}\n-# No winners were drawn.`
-    )
+export function buildCancelledGiveaway(view: GiveawayView) {
+  const container = new ContainerBuilder();
+  addHead(container, view, view.description);
+  return container.addTextDisplayComponents(
+    new TextDisplayBuilder().setContent('🚫 **Giveaway cancelled** · No winners were drawn.')
   );
 }
 

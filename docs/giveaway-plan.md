@@ -83,6 +83,9 @@ interface GiveawaysEntity {
   messageId: string | null;   // null until the bot posts and PATCHes it back
   hostUserId: string;
   prize: string;
+  title?: string | null;        // replaces the default heading
+  description?: string | null;  // replaces the default line under it. Markdown
+  announcement?: string | null; // Markdown above the card. Its role/@everyone mentions ping once, on the first post
   imageUrl: string | null;    // banner shown in the post, on our R2 CDN (see Images)
   winnerCount: number;        // default 1
   eligibility: GiveawayEligibility;
@@ -185,8 +188,10 @@ accent holds, top to bottom:
 - `SeparatorBuilder`, then an `ActionRowComponents` row with the **Enter** button.
 
 A v2 message carries **no `content` and no `embeds`** — everything is components, and the two cannot
-be mixed. The ended message and the winner announcement are built the same way (greyed accent, the
-Enter button disabled, winners listed).
+be mixed. An `announcement` is a top-level `TextDisplayBuilder` above the container
+(`giveawayComponents`). Only the first post pings its roles and @everyone (`announcementPings`). Edits
+use `NO_PINGS`. The ended and cancelled messages keep the heading, a custom description, the
+announcement and a banner kept by link, then add the result (Enter button disabled, winners listed).
 
 **Enter button** uses the persistent, restart-safe scheme (roster model): custom id
 `client.redis.createCustomId({ cmd: 'giveaway-enter', giveaway: <ObjectId hex> })`. On click,
@@ -197,7 +202,7 @@ with no re-binding.
 **Images.** `imageUrl` is a link: the slash command's upload, or a link typed in the dashboard. When
 posting, the bot downloads it and attaches it to the message, referenced with `attachment://`, so the
 banner lives with the message and never expires. A broken link posts the giveaway without a banner.
-The ended message drops it.
+The ended and cancelled messages keep it only when it's a stored link, since their edit drops attachments.
 
 **End-time timer**: new `src/struct/giveaway-scheduler.ts` modelled on `clan-war-scheduler.ts` —
 watch `Collections.GIVEAWAYS` via `client.changeStreams` for active giveaways, `setTimeout` to
