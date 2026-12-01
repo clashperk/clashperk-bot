@@ -40,7 +40,8 @@ export class GiveawayScheduler {
 
         this.clear(change.documentKey._id.toHexString());
         const giveaway = change.fullDocument;
-        if (!giveaway || !this.owns(giveaway)) return;
+        if (!giveaway || !this.client.ownsServerRecord(giveaway.guild, giveaway.applicationId))
+          return;
 
         // Every draw, reroll and cancel renders here, whether the bot or the dashboard made it.
         const updated =
@@ -63,16 +64,6 @@ export class GiveawayScheduler {
 
     await this._refresh();
     setInterval(this._refresh.bind(this), this.refreshRate).unref();
-  }
-
-  /**
-   * Only the cluster that holds the server acts. A giveaway made in Discord belongs to the bot that
-   * made it. A dashboard one goes to the server's custom bot, or to ClashPerk.
-   */
-  private owns(giveaway: Pick<GiveawaysEntity, 'guild' | 'applicationId'>) {
-    if (!this.client.guilds.cache.has(giveaway.guild)) return false;
-    if (giveaway.applicationId) return giveaway.applicationId === this.client.user.id;
-    return !(this.client.settings.hasCustomBot(giveaway.guild) && !this.client.isCustom());
   }
 
   private queue(giveaway: GiveawaysEntity) {
@@ -117,7 +108,7 @@ export class GiveawayScheduler {
     });
 
     for await (const giveaway of cursor) {
-      if (!this.owns(giveaway)) continue;
+      if (!this.client.ownsServerRecord(giveaway.guild, giveaway.applicationId)) continue;
       if (!giveaway.messageId) this.client.giveawayManager.post(giveaway);
       if (this.queued.has(giveaway._id.toHexString())) continue;
 

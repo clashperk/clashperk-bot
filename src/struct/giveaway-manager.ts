@@ -5,7 +5,6 @@ import {
   GuildTextBasedChannel,
   Message,
   MessageFlags,
-  PermissionsString,
   RESTJSONErrorCodes
 } from 'discord.js';
 import { api } from '../api/axios.js';
@@ -51,17 +50,6 @@ export class GiveawayManager {
     return clans.filter((clan) => chosen.has(clan.tag)).map((clan) => clan.name);
   }
 
-  /** A channel ClashPerk can post in, or null. A banner also needs Attach Files, but it's optional. */
-  public postableChannel(channelId: string): GuildTextBasedChannel | null {
-    const channel = this.client.channels.cache.get(channelId);
-    if (!channel?.isTextBased() || channel.isDMBased()) return null;
-    const needed: PermissionsString[] = [
-      'ViewChannel',
-      channel.isThread() ? 'SendMessagesInThreads' : 'SendMessages'
-    ];
-    return channel.permissionsFor(this.client.user!)?.has(needed) ? channel : null;
-  }
-
   /** Posts a giveaway that has no message yet, whether it came from Discord or the dashboard. */
   public async post(giveaway: GiveawaysEntity) {
     const giveawayId = giveaway._id.toHexString();
@@ -70,7 +58,8 @@ export class GiveawayManager {
 
     const ref = { guildId: giveaway.guild, giveawayId };
     try {
-      const channel = this.postableChannel(giveaway.channelId);
+      // A banner also needs Attach Files, but it's optional.
+      const channel = this.client.postableChannel(giveaway.channelId);
       if (!channel) return await this.cancelUnpostable(ref, 'no channel or permission');
 
       const view = viewFromEntity(
