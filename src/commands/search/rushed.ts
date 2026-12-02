@@ -12,7 +12,7 @@ import {
 import { cluster } from 'radash';
 import { Args, Command } from '../../lib/handlers.js';
 import { BUILDER_TROOPS, EMOJIS, HOME_TROOPS, TOWN_HALLS } from '../../util/emojis.js';
-import { getMenuFromMessage, unitsFlatten } from '../../util/helper.js';
+import { dashboardButton, getMenuFromMessage, unitsFlatten } from '../../util/helper.js';
 import { RAW_RUSHED_UNITS, TroopJSON } from '../../util/troops.js';
 
 export default class RushedCommand extends Command {
@@ -88,6 +88,12 @@ export default class RushedCommand extends Command {
           .setStyle(ButtonStyle.Primary)
           .setCustomId(customIds.player)
       );
+    // The planner only opens the signed-in user's own linked accounts.
+    if (data.user?.id === interaction.user.id) {
+      mainRow.addComponents(
+        dashboardButton(`/planner/${encodeURIComponent(data.tag)}`, 'planner', 'Plan upgrades')
+      );
+    }
 
     if (interaction.isMessageComponent()) {
       return interaction.editReply({

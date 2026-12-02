@@ -10,6 +10,7 @@ import {
 import moment from 'moment';
 import pluralize from 'pluralize';
 import { Command } from '../../lib/handlers.js';
+import { dashboardRow } from '../../util/helper.js';
 
 export default class FlagCreateCommand extends Command {
   public constructor() {
@@ -138,6 +139,9 @@ export default class FlagCreateCommand extends Command {
       ].join('\n')
     );
 
-    return interaction.editReply({ embeds: [embed] });
+    return interaction.editReply({
+      embeds: [embed],
+      components: [dashboardRow('/flags', 'flags')]
+    });
   }
 }
