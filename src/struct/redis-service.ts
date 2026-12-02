@@ -9,10 +9,12 @@ const RECENT_SEARCH_TTL = 60 * 60 * 24 * 7; // 7 days
 
 export class RedisService {
   // The ping keeps idle connections from being dropped by NAT/firewalls along the path to the VM.
+  // The offline queue rides out a reconnect. The timeout fails a queued command while Redis is down.
   public connection = createClient({
     url: process.env.REDIS_URL,
     disableOfflineQueue: false,
-    pingInterval: 30_000
+    pingInterval: 30_000,
+    commandOptions: { timeout: 5_000 }
   });
 
   public subscriber = this.connection.duplicate();

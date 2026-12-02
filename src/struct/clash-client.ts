@@ -48,17 +48,25 @@ export class ClashClient extends RestManager {
     });
 
     this.requestHandler = new RequestHandler({
-      restRequestTimeout: 10_000,
+      // Two tries of 5 s: a healthy request answers in under 1 s.
+      restRequestTimeout: 5_000,
       // A bad route to Cloudflare can stall new connections. A healthy one opens in under 300 ms.
       connectTimeout: 3_000,
       rejectIfNotValid: false,
       cache: false,
-      // Cloudflare resets connections when it moves them between data centers, and a stalled connect sent
-      // nothing yet. Only those are retried.
+      // Cloudflare resets connections when it moves them between data centers, and can fail to reach the
+      // origin (a 522 after ~20 s). A second request usually gets through, so resets and timeouts are retried.
       retryLimit: 1,
       retryOn: {
         statusCodes: [],
-        errorCodes: ['ECONNRESET', 'EPIPE', 'UND_ERR_SOCKET', 'UND_ERR_CONNECT_TIMEOUT']
+        errorCodes: [
+          'ECONNRESET',
+          'EPIPE',
+          'UND_ERR_SOCKET',
+          'UND_ERR_CONNECT_TIMEOUT',
+          'AbortError',
+          'UND_ERR_ABORTED'
+        ]
       },
       keys: [...keys],
       baseURL: process.env.CLASH_OF_CLANS_API_BASE_URL,
