@@ -1,4 +1,4 @@
-import { Settings, getInviteLink } from '@app/constants';
+import { REDDIT_LINK, Settings, X_LINK, getInviteLink } from '@app/constants';
 import { CommandInteraction, EmbedBuilder, MessageFlags } from 'discord.js';
 import { Command } from '../../lib/handlers.js';
 
@@ -38,7 +38,7 @@ export default class InviteCommand extends Command {
           '',
           `**[Add to Discord](${getInviteLink(this.client.user.id)})**`,
           '',
-          '**[Support Server](https://discord.gg/ppuppun)** | **[Subscribe on Patreon](https://www.patreon.com/clashperk)**',
+          `**[Support Server](https://discord.gg/ppuppun)** | **[Subscribe on Patreon](https://www.patreon.com/clashperk)** | **[X](${X_LINK})** | **[Reddit](${REDDIT_LINK})**`,
           '',
           additionalTexts.join('\n')
         ].join('\n')

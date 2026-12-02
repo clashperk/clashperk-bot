@@ -1,4 +1,4 @@
-import { CommandCategories } from '@app/constants';
+import { CommandCategories, REDDIT_LINK, X_LINK } from '@app/constants';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -161,7 +161,9 @@ export default class HelpCommand extends Command {
       new ButtonBuilder()
         .setStyle(ButtonStyle.Secondary)
         .setCustomId(customIds.expand)
-        .setEmoji(EMOJIS.PRINT)
+        .setEmoji(EMOJIS.PRINT),
+      new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('X').setURL(X_LINK),
+      new ButtonBuilder().setStyle(ButtonStyle.Link).setLabel('Reddit').setURL(REDDIT_LINK)
     );
 
     if (embeds.length === 1) {
