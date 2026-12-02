@@ -16,7 +16,7 @@ import { getClanSwitchingMenu } from '../../helper/clans.helper.js';
 import { Command } from '../../lib/handlers.js';
 import { MembersCommandOptions } from '../../util/command.options.js';
 import { CLAN_LABELS, CWL_LEAGUES, EMOJIS, ORANGE_NUMBERS, TOWN_HALLS } from '../../util/emojis.js';
-import { trimTag } from '../../util/helper.js';
+import { dashboardButton, trimTag } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
 
 const clanTypes: Record<string, string> = {
@@ -81,7 +81,8 @@ export default class ClanCommand extends Command {
         new ButtonBuilder()
           .setLabel('Clan Badge')
           .setStyle(ButtonStyle.Link)
-          .setURL(clan.badgeUrls.large)
+          .setURL(clan.badgeUrls.large),
+        dashboardButton(`/web/clans/${encodeURIComponent(clan.tag)}`, 'clan', 'View on web')
       );
 
     const menu = new StringSelectMenuBuilder()

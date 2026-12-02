@@ -14,7 +14,7 @@ import { ObjectId } from 'mongodb';
 import { cluster } from 'radash';
 import { Args, Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
-import { hexToNanoId } from '../../util/helper.js';
+import { dashboardButton, hexToNanoId } from '../../util/helper.js';
 
 export default class FlagListCommand extends Command {
   public constructor() {
@@ -355,7 +355,8 @@ export default class FlagListCommand extends Command {
       new ButtonBuilder()
         .setCustomId(customIds.group)
         .setLabel(args.group_by_players ? 'List Flags' : 'Group Flags')
-        .setStyle(ButtonStyle.Secondary)
+        .setStyle(ButtonStyle.Secondary),
+      dashboardButton('/flags', 'flags')
     );
 
     return interaction.editReply({ embeds: [embeds[pageIndex]], components: [row, pagingRow] });
@@ -377,7 +378,8 @@ export default class FlagListCommand extends Command {
           this.createId({ cmd: this.id, flag_type: args.flag_type, clans: args.clans.join(',') })
         )
         .setEmoji(EMOJIS.REFRESH)
-        .setStyle(ButtonStyle.Secondary)
+        .setStyle(ButtonStyle.Secondary),
+      dashboardButton('/flags', 'flags')
     );
 
     return interaction.editReply({
