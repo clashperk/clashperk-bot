@@ -1,6 +1,6 @@
 # ClashPerk
 
-**The Clash of Clans bot for Discord.** ClashPerk is used in more than 40,000 Discord servers and has been tracking clans since 2019. It reads your clans and players from Supercell's official Clash of Clans API and posts wars, CWL, legend days, clan changes and reminders right in your server.
+**The Clash of Clans bot for Discord.** ClashPerk is used in more than 40,000 Discord servers. It reads your clans and players from Supercell's official Clash of Clans API and posts wars, CWL, legend days, clan changes and reminders right in your server.
 
 **[Add to Discord](https://invite.clashperk.com)** · [Website](https://clashperk.com) · [Setup guide](https://docs.clashperk.com/overview/getting-set-up) · [Dashboard](https://app.clashperk.com) · [Clash of Clans Wiki](https://wiki.clashperk.com) · [Support server](https://discord.clashperk.com)
 
