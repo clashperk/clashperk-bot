@@ -466,7 +466,7 @@ A: Answer text                           ← only if questions were answered
 | `/ticket info`   | Shows a **panel's** config, ticket counts and setup warnings                     |
 | `/ticket add`    | Add a Discord member to the ticket channel                                       |
 
-The slash command is `ticket` with subcommands. It's in `HIDDEN_COMMANDS`, so it's only deployed to the beta guilds.
+The slash command is `ticket` with subcommands. It's registered for every server (#554). Beta is a label in the dashboard, not a gate.
 
 ### Shared lifecycle (`TicketHandler`)
 
