@@ -7,6 +7,7 @@ import {
   CommandInteraction
 } from 'discord.js';
 import moment from 'moment';
+import { api, encode } from '../../api/axios.js';
 import { Command } from '../../lib/handlers.js';
 import Google from '../../struct/google.js';
 import { EMOJIS } from '../../util/emojis.js';
@@ -174,49 +175,28 @@ export default class ClanActivityCommand extends Command {
   }
 
   private async aggregate(clanTags: string[], days: number, limit: number) {
-    const isHourly = days <= 3;
-
-    const rows = await this.client.clickhouse
-      .query({
-        query: `
-          SELECT
-            clanTag,
-            timestamp,
-            uniqMerge(active_members) AS count
-          FROM ${isHourly ? 'hourly_activities_mv' : 'daily_activities_mv'}
-          FINAL
-          WHERE
-            clanTag IN {clanTags: Array(String)} AND timestamp >= now() - INTERVAL ${days} DAY
-          GROUP BY timestamp, clanTag
-          ORDER BY timestamp;
-        `,
-        query_params: {
-          clanTags
-        }
-      })
-      .then((res) => res.json<{ timestamp: string; count: string; clanTag: string }>());
-
-    const groups = Object.entries(
-      rows.data.reduce<
-        Record<string, { activities: { count: number; time: string }[]; total: number }>
-      >((record, row) => {
-        if (!record[row.clanTag]) record[row.clanTag] = { activities: [], total: 0 };
-        record[row.clanTag].activities.push({ count: Number(row.count), time: row.timestamp });
-        record[row.clanTag].total += Number(row.count);
-        return record;
-      }, {})
+    const results = await Promise.all(
+      clanTags.map((clanTag) =>
+        api.clans.getClanActivityStats({ clanTag: encode(clanTag), days }).catch(() => null)
+      )
     );
 
-    if (!groups.length) return [];
-    groups.sort((a, b) => b[1].total - a[1].total);
+    const groups = clanTags
+      .map((clanTag, i) => {
+        const items = results[i]?.data.items ?? [];
+        return {
+          clanTag,
+          total: items.reduce((sum, item) => sum + item.activeMemberCount, 0),
+          activities: items.map((item) => ({
+            count: item.activeMemberCount,
+            time: new Date(item.startTime).toISOString()
+          }))
+        };
+      })
+      .filter((group) => group.activities.length);
 
-    return groups.slice(0, limit).map(([clanTag, { activities }]) => ({
-      clanTag,
-      activities: activities.map((activity) => ({
-        count: activity.count,
-        time: moment(activity.time).toISOString()
-      }))
-    }));
+    groups.sort((a, b) => b.total - a.total);
+    return groups.slice(0, limit).map(({ clanTag, activities }) => ({ clanTag, activities }));
   }
 
   private datasets(dataLabel: any[], data: any) {

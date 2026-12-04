@@ -6,6 +6,7 @@ import {
   CommandInteraction,
   EmbedBuilder
 } from 'discord.js';
+import { getClanDailyAverage } from '../../helper/activity.helper.js';
 import { Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { padStart } from '../../util/helper.js';
@@ -67,41 +68,6 @@ export default class SummaryCommand extends Command {
     return interaction.editReply({ embeds: [embed], components: [row] });
   }
 
-  private async getActivity(
-    clanTag: string
-  ): Promise<{ avgDailyActivity: number; avgDailyOnline: number } | null> {
-    const rows = await this.client.clickhouse
-      .query({
-        query: `
-          SELECT
-            avg(active_members) AS avg_daily_active_members,
-            avg(activity_count) AS avg_daily_activity_count
-          FROM
-          (
-            SELECT
-              timestamp,
-              uniqMerge(active_members) AS active_members,
-              sumMerge(activity_count) as activity_count
-            FROM daily_activities_mv
-            FINAL
-            WHERE timestamp >= now() - INTERVAL 30 DAY AND clanTag = {clanTag: String}
-            GROUP BY timestamp
-          );
-        `,
-        query_params: {
-          clanTag
-        }
-      })
-      .then((res) =>
-        res.json<{ avg_daily_activity_count: string; avg_daily_active_members: string }>()
-      );
-
-    return {
-      avgDailyOnline: Number(rows.data[0]?.avg_daily_active_members ?? 0),
-      avgDailyActivity: Number(rows.data[0]?.avg_daily_activity_count ?? 0)
-    };
-  }
-
   private async aggregationQuery(playerTags: string[], season: string, ascOrder: boolean) {
     const db = this.client.db.collection(Collections.PLAYERS);
     const result = await db
@@ -148,10 +114,10 @@ export default class SummaryCommand extends Command {
   private async getClansEmbed(interaction: CommandInteraction<'cached'>, clans: any[]) {
     const collection: { online: number; total: number; name: string; tag: string }[] = [];
     for (const clan of clans) {
-      const action = await this.getActivity(clan.tag);
+      const action = await getClanDailyAverage(clan.tag);
       collection.push({
-        online: action?.avgDailyOnline ?? 0,
-        total: action?.avgDailyActivity ?? 0,
+        online: action?.activeMemberCount ?? 0,
+        total: action?.activityCount ?? 0,
         name: clan.name,
         tag: clan.tag
       });

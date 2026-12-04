@@ -12,6 +12,7 @@ import moment from 'moment';
 import ms from 'ms';
 import { Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
+import { getClanDonations } from '../../helper/donations.helper.js';
 import { padStart } from '../../util/helper.js';
 import { Season } from '../../util/toolkit.js';
 
@@ -57,51 +58,12 @@ export default class DonationsCommand extends Command {
       return interaction.editReply('The start date cannot be after the end date.');
     }
 
-    const rows = await this.client.clickhouse
-      .query({
-        format: 'JSON',
-        query: `
-          SELECT
-            tag,
-            SUM(if(action = 'DONATED', value, 0))  AS donated,
-            SUM(if(action = 'RECEIVED', value, 0)) AS received
-          FROM
-            donation_records
-          WHERE
-            clanTag = {clanTag: String}
-            AND tag IN {tags: Array(String)}
-            AND createdAt >= {startDate: DateTime}
-            AND createdAt <= {endDate: DateTime}
-          GROUP BY
-            tag
-          ORDER BY
-            donated DESC, received DESC
-        `,
-        query_params: {
-          clanTag: clan.tag,
-          tags: clan.memberList.map((member) => member.tag),
-          startDate: Math.floor(startTime.getTime() / 1000),
-          endDate: Math.floor(endTime.getTime() / 1000)
-        }
-      })
-      .then((res) => res.json<AggregatedRaw>());
-
-    const data = rows.data.map((row) => ({
-      ...row,
-      donated: Number(row.donated),
-      received: Number(row.received)
-    }));
-
-    const playersMap = data.reduce<Record<string, AggregatedResult>>((record, item) => {
-      record[item.tag] = item;
-      return record;
-    }, {});
-
+    const donations = await getClanDonations(clan.tag, startTime, endTime);
     const result = clan.memberList.map((player) => ({
       name: player.name,
       tag: player.tag,
-      donated: playersMap[player.tag]?.donated ?? 0,
-      received: playersMap[player.tag]?.received ?? 0
+      donated: donations.get(player.tag)?.donations ?? 0,
+      received: donations.get(player.tag)?.donationsReceived ?? 0
     }));
 
     result.sort((a, b) => b.received - a.received);
@@ -148,13 +110,3 @@ export default class DonationsCommand extends Command {
     return interaction.editReply({ embeds: [embed], components: !args.end_date ? [row] : [] });
   }
 }
-
-interface AggregatedResult {
-  tag: string;
-  donated: number;
-  received: number;
-}
-
-type AggregatedRaw = {
-  [K in keyof AggregatedResult]: string;
-};

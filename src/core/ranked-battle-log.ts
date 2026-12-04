@@ -11,6 +11,7 @@ import {
 import moment from 'moment';
 import { ObjectId, WithId } from 'mongodb';
 import { cluster, title } from 'radash';
+import { api, encode } from '../api/axios.js';
 import { HOME_BASE_LEAGUES } from '../util/emojis.js';
 import { padStart } from '../util/helper.js';
 import { Util } from '../util/toolkit.js';
@@ -79,33 +80,12 @@ export class RankedBattleLog extends RootLog {
       endTime
     } = Util.getTournamentWindow(moment().startOf('week').toDate());
 
-    const rows = await this.client.clickhouse
-      .query({
-        format: 'JSON',
-        query: `
-          SELECT
-            tag,
-            leagueId,
-            trophies
-          FROM player_trophy_records
-          WHERE weekId = {weekId: String}
-            AND tag IN  {tags: Array(String)}
-          ORDER BY createdAt DESC
-          LIMIT 1 BY tag;
-        `,
-        query_params: {
-          weekId,
-          tags: clan.memberList.map((member) => member.tag)
-        }
-      })
-      .then((res) => res.json<{ tag: string; leagueId: number; trophies: number }>());
-
-    const result = rows.data.reduce<
-      Record<string, { tag: string; leagueId: number; trophies: number }>
-    >((record, row) => {
-      record[row.tag] = row;
-      return record;
-    }, {});
+    const ranked = await api.clans
+      .getClanRankedWeek({ clanTag: encode(clan.tag), weekId })
+      .catch(() => null);
+    // A failed read is retried on the next refresh.
+    if (!ranked) return null;
+    const result = Object.fromEntries(ranked.data.items.map((item) => [item.tag, item]));
 
     const players = clan.memberList
       .filter((player) => result[player.tag])

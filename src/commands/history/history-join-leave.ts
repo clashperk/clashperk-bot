@@ -1,4 +1,6 @@
 import { ButtonInteraction, CommandInteraction, User } from 'discord.js';
+import { api, encode } from '../../api/axios.js';
+import { ClanActivityItemDto, ClanActivityType } from '../../api/generated.js';
 import { Command } from '../../lib/handlers.js';
 import { CreateGoogleSheet, createGoogleSheet } from '../../struct/google.js';
 import { getExportComponents } from '../../util/helper.js';
@@ -51,63 +53,26 @@ export default class JoinLeaveHistoryCommand extends Command {
   }
 
   private async getHistory(interaction: CommandInteraction<'cached'>, playerTags: string[]) {
-    const rows = await this.client.clickhouse
-      .query({
-        query: `
-          SELECT tag, clanTag, action, createdAt
-          FROM player_activities
-          WHERE
-            tag IN {playerTags: Array(String)}
-            AND action IN ('JOINED_CLAN', 'LEFT_CLAN')
-            AND createdAt >= now() - INTERVAL 30 DAY
-          ORDER BY createdAt DESC
-          LIMIT 10000
-        `,
-        query_params: { playerTags }
-      })
-      .then((res) =>
-        res.json<{ tag: string; clanTag: string; action: string; createdAt: string }>()
-      );
-
-    const result: AggregatedResult[] = rows.data.map((r) => ({
-      name: 'Unknown',
-      tag: r.tag,
-      op: r.action,
-      clan_name: 'Unknown',
-      clan_tag: r.clanTag,
-      created_at: r.createdAt
-    }));
-    return { embeds: [], result };
+    const results = await Promise.all(
+      playerTags.map((playerTag) =>
+        api.players.getPlayerActivity({ playerTag: encode(playerTag), days: 30 })
+      )
+    );
+    return { embeds: [], result: toResult(results.flatMap(({ data }) => data.items)) };
   }
 
   private async getClanHistory(interaction: CommandInteraction<'cached'>, clanTags: string[]) {
-    const rows = await this.client.clickhouse
-      .query({
-        query: `
-          SELECT tag, clanTag, action, createdAt
-          FROM player_activities
-          WHERE
-            clanTag IN {clanTags: Array(String)}
-            AND action IN ('JOINED_CLAN', 'LEFT_CLAN')
-            AND createdAt >= now() - INTERVAL 30 DAY
-          ORDER BY createdAt DESC
-          LIMIT 10000
-        `,
-        query_params: { clanTags }
-      })
-      .then((res) =>
-        res.json<{ tag: string; clanTag: string; action: string; createdAt: string }>()
-      );
-
-    const result: AggregatedResult[] = rows.data.map((r) => ({
-      name: 'unknown',
-      tag: r.tag,
-      op: r.action,
-      clan_name: 'unknown',
-      clan_tag: r.clanTag,
-      created_at: r.createdAt
-    }));
-    return { embeds: [], result };
+    const results = await Promise.all(
+      clanTags.map((clanTag) =>
+        api.clans.getClanActivity({
+          clanTags: [clanTag],
+          days: 30,
+          limit: 10000,
+          types: [ClanActivityType.Joined, ClanActivityType.Left]
+        })
+      )
+    );
+    return { embeds: [], result: toResult(results.flatMap(({ data }) => data.items)) };
   }
 
   private async export(
@@ -155,3 +120,13 @@ interface AggregatedResult {
   clan_tag: string;
   created_at: string;
 }
+
+const toResult = (items: ClanActivityItemDto[]): AggregatedResult[] =>
+  items.map((item) => ({
+    name: item.player?.name ?? 'Unknown',
+    tag: item.player?.tag ?? '',
+    op: item.type === ClanActivityType.Joined ? 'JOINED_CLAN' : 'LEFT_CLAN',
+    clan_name: item.clan.name,
+    clan_tag: item.clan.tag,
+    created_at: item.createdAt
+  }));
