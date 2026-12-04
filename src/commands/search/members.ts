@@ -11,8 +11,8 @@ import {
   escapeMarkdown,
   time
 } from 'discord.js';
-import moment from 'moment';
 import ms from 'ms';
+import { api, encode } from '../../api/axios.js';
 import { Args, Command } from '../../lib/handlers.js';
 import { MembersCommandOptions as options } from '../../util/command.options.js';
 import { EMOJIS, HERO_PETS } from '../../util/emojis.js';
@@ -201,7 +201,7 @@ export default class MembersCommand extends Command {
 
     // PROGRESS
     if (args.option === options.progress.id) {
-      const members = await this.progress(fetched);
+      const members = await this.progress(data);
 
       const upgrades = fetched.map((player) => ({
         name: player.name,
@@ -312,137 +312,46 @@ export default class MembersCommand extends Command {
     ];
   }
 
+  private async memberHistory(clan: APIClan) {
+    const { data } = await api.clans.getClanMemberHistory({ clanTag: encode(clan.tag) });
+    return new Map(data.items.map((item) => [item.tag, item]));
+  }
+
   private async getWarPref(clan: APIClan, players: APIPlayer[]) {
-    const rows = await this.client.clickhouse
-      .query({
-        query: `
-          SELECT
-            tag,
-            action,
-            MAX(createdAt) AS maxTime
-          FROM player_activities
-          WHERE
-            tag IN {playersTags: Array(String)}
-            AND action IN ('OPTED_IN', 'OPTED_OUT')
-            AND createdAt >= now() - INTERVAL 90 DAY
-          GROUP BY tag, action
-        `,
-        query_params: {
-          playersTags: players.map((p) => p.tag)
-        }
-      })
-      .then((res) => res.json<{ tag: string; action: string; maxTime: string }>());
-
-    const playersMap: Record<string, { inTime: Date | null; outTime: Date | null }> = {};
-    for (const row of rows.data) {
-      if (!playersMap[row.tag]) playersMap[row.tag] = { inTime: null, outTime: null };
-      if (row.action === 'OPTED_IN') {
-        playersMap[row.tag].inTime = new Date(row.maxTime);
-      } else if (row.action === 'OPTED_OUT') {
-        playersMap[row.tag].outTime = new Date(row.maxTime);
-      }
-    }
-
-    const warPref = players.map((player) => {
-      const stats = playersMap[player.tag];
+    const history = await this.memberHistory(clan);
+    return players.map((player) => {
+      const member = history.get(player.tag);
       return {
         name: player.name,
         townHallLevel: player.townHallLevel,
         warPreference: player.warPreference,
-        inTime: stats?.inTime ?? null,
-        outTime: stats?.outTime ?? null
+        inTime: member?.lastOptedInAt ? new Date(member.lastOptedInAt) : null,
+        outTime: member?.lastOptedOutAt ? new Date(member.lastOptedOutAt) : null
       };
     });
-
-    return warPref;
   }
 
   private async joinLeave(clan: APIClan, players: APIPlayer[]) {
-    const rows = await this.client.clickhouse
-      .query({
-        query: `
-          SELECT
-            tag,
-            action,
-            COUNT(*) AS count,
-            MAX(createdAt) AS maxTime
-          FROM player_activities
-          WHERE
-            tag IN {playersTags: Array(String)}
-            AND clanTag = {clanTag: String}
-            AND action IN ('JOINED_CLAN', 'LEFT_CLAN')
-          GROUP BY tag, action
-        `,
-        query_params: {
-          playersTags: players.map((p) => p.tag),
-          clanTag: clan.tag
-        }
-      })
-      .then((res) => res.json<{ tag: string; action: string; count: string; maxTime: string }>());
-
-    const playersMap: Record<
-      string,
-      { in: number; out: number; inTime: Date | null; outTime: Date | null }
-    > = {};
-    for (const row of rows.data) {
-      if (!playersMap[row.tag])
-        playersMap[row.tag] = { in: 0, out: 0, inTime: null, outTime: null };
-      if (row.action === 'JOINED_CLAN') {
-        playersMap[row.tag].in = Number(row.count);
-        playersMap[row.tag].inTime = new Date(row.maxTime);
-      } else if (row.action === 'LEFT_CLAN') {
-        playersMap[row.tag].out = Number(row.count);
-        playersMap[row.tag].outTime = new Date(row.maxTime);
-      }
-    }
-
-    const warPref = players.map((player) => {
-      const stats = playersMap[player.tag];
+    const history = await this.memberHistory(clan);
+    return players.map((player) => {
+      const member = history.get(player.tag);
       return {
         name: player.name,
         townHallLevel: player.townHallLevel,
-        inTime: stats?.inTime ?? null,
-        outTime: stats?.outTime ?? null,
-        in: stats?.in ?? 0,
-        out: stats?.out ?? 0
+        inTime: member?.lastJoinedAt ? new Date(member.lastJoinedAt) : null,
+        outTime: member?.lastLeftAt ? new Date(member.lastLeftAt) : null,
+        in: member?.joinCount ?? 0,
+        out: member?.leaveCount ?? 0
       };
     });
-
-    return warPref;
   }
 
-  private async progress(players: APIPlayer[]) {
-    const timestamp = moment().subtract(30, 'day').toDate().getTime();
-
-    const rows = await this.client.clickhouse
-      .query({
-        query: `
-          SELECT
-            tag,
-            type,
-            COUNT(*) AS count
-          FROM player_unit_activities
-          WHERE
-            tag IN {playersTags: Array(String)}
-            AND createdAt >= {timestamp: DateTime}
-            AND action IN {actions: Array(String)}
-          GROUP BY tag, type
-          ORDER BY tag, count DESC
-        `,
-        query_params: {
-          actions: ['UNLOCK', 'UPGRADE'],
-          playersTags: players.map((player) => player.tag),
-          timestamp: Math.floor(timestamp / 1000)
-        }
-      })
-      .then((res) => res.json<{ count: string; type: string; tag: string }>());
-
+  private async progress(clan: APIClan) {
+    const history = await this.memberHistory(clan);
     const playersMap: Record<string, Record<string, number>> = {};
-    for (const row of rows.data) {
-      if (!playersMap[row.tag]) playersMap[row.tag] = {};
-      playersMap[row.tag][row.type] = Number(row.count);
+    for (const [tag, member] of history) {
+      playersMap[tag] = Object.fromEntries(member.upgrades.map(({ type, count }) => [type, count]));
     }
-
     return playersMap;
   }
 }

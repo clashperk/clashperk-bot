@@ -12,6 +12,7 @@ import {
 import moment from 'moment';
 import { ObjectId, WithId } from 'mongodb';
 import { title } from 'radash';
+import { getClanDonations } from '../helper/donations.helper.js';
 import { padStart } from '../util/helper.js';
 import { Season, Util } from '../util/toolkit.js';
 import { Enqueuer } from './enqueuer.js';
@@ -89,59 +90,15 @@ export class DonationLog extends RootLog {
     const clan = await this.client.redis.getClan(tag);
     if (!clan?.members) return null;
 
-    const rows = await this.client.clickhouse
-      .query({
-        format: 'JSON',
-        query: `
-          SELECT
-            tag,
-            SUM(if(action = 'DONATED', value, 0))  AS donated,
-            SUM(if(action = 'RECEIVED', value, 0)) AS received
-          FROM
-            donation_records
-          WHERE
-            clanTag = {clanTag: String}
-            AND createdAt >= {startDate: DateTime}
-            AND createdAt <= {endDate: DateTime}
-          GROUP BY
-            tag
-          ORDER BY
-            donated DESC, received DESC
-          LIMIT 200
-        `,
-        query_params: {
-          clanTag: clan.tag,
-          startDate: Math.floor(new Date(gte).getTime() / 1000),
-          endDate: Math.floor(new Date(lte).getTime() / 1000)
-        }
-      })
-      .then((res) => res.json<AggregatedRaw>());
+    const donations = await getClanDonations(clan.tag, new Date(gte), new Date(lte));
+    const memberTags = new Set(clan.memberList.map((member) => member.tag));
+    const formerMembers = [...donations.values()].filter((item) => !memberTags.has(item.tag));
 
-    const data = rows.data.map((row) => ({
-      ...row,
-      donated: Number(row.donated),
-      received: Number(row.received)
-    }));
-
-    const playersMap = data.reduce<Record<string, AggregatedResult>>((record, item) => {
-      record[item.tag] = item;
-      return record;
-    }, {});
-
-    const playerTags = Object.keys(playersMap);
-    const currentMemberTags = clan.memberList.map((member) => member.tag);
-    const oldMemberTags = playerTags.filter((tag) => !currentMemberTags.includes(tag));
-
-    const players = await this.client.db
-      .collection(Collections.PLAYERS)
-      .find({ tag: { $in: oldMemberTags } }, { projection: { name: 1, tag: 1 } })
-      .toArray();
-
-    const result = [...clan.memberList, ...players].map((player) => ({
+    const result = [...clan.memberList, ...formerMembers].map((player) => ({
       name: player.name,
       tag: player.tag,
-      donated: playersMap[player.tag]?.donated ?? 0,
-      received: playersMap[player.tag]?.received ?? 0
+      donated: donations.get(player.tag)?.donations ?? 0,
+      received: donations.get(player.tag)?.donationsReceived ?? 0
     }));
 
     result.sort((a, b) => b.received - a.received);
@@ -351,16 +308,6 @@ export class DonationLog extends RootLog {
     });
   }
 }
-
-interface AggregatedResult {
-  tag: string;
-  donated: number;
-  received: number;
-}
-
-type AggregatedRaw = {
-  [K in keyof AggregatedResult]: string;
-};
 
 interface Feed {
   gte: string;
