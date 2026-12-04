@@ -199,10 +199,11 @@ announcement and a banner kept by link, then add the result (Enter button disabl
 memory — it calls the enter endpoint and renders the result. Works across restarts and all clusters
 with no re-binding.
 
-**Images.** `imageUrl` is a link: the slash command's upload, or a link typed in the dashboard. When
-posting, the bot downloads it and attaches it to the message, referenced with `attachment://`, so the
-banner lives with the message and never expires. A broken link posts the giveaway without a banner.
-The ended and cancelled messages keep it only when it's a stored link, since their edit drops attachments.
+**Images.** `imageUrl` links to our own copy: the API converts the slash command's upload or a link typed
+in the dashboard to WebP (fits 1600×1600) and stores it in R2 under `giveaways/<guildId>/`
+(clashperk-backend#182). When posting, the bot downloads it and attaches it to the message, referenced
+with `attachment://`, so the banner lives with the message. A broken link posts the giveaway without a
+banner. The ended and cancelled messages show it by its stored link, since their edit drops attachments.
 
 **End-time timer**: new `src/struct/giveaway-scheduler.ts` modelled on `clan-war-scheduler.ts` —
 watch `Collections.GIVEAWAYS` via `client.changeStreams` for active giveaways, `setTimeout` to
@@ -265,8 +266,8 @@ line with this plan and the mockups:
 - **Live entry count** on the posted message, edited at most every 5 seconds. Edits send no files,
   so the message keeps its banner.
 - **Images.** Discord's slash command takes an upload, the dashboard takes an image link. Either way
-  the bot downloads it and attaches it to the message when posting, and posts without it if the
-  link fails. No R2.
+  the API keeps a WebP copy in R2 (clashperk-backend#182), and the bot attaches it to the message when
+  posting, and posts without it if the link fails.
 - **Entrants.** `GET /giveaways/:guildId/:id/entries` lists winners, then entrants with their
   Discord name, counting account, clan and tickets, for the dashboard's detail view.
 

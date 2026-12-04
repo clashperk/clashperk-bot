@@ -40,7 +40,7 @@ Still to verify against the game data before moving:
 
 ## Phases
 
-Phase 1 is done. Phases 2 and 3 are open ([board](https://github.com/orgs/clashperk/projects/6?pane=issue&itemId=328691052)).
+All phases are open. Phase 1 hasn't started: clashofclans.js has no league data yet (checked 2026-12-04) ([board](https://github.com/orgs/clashperk/projects/6?pane=issue&itemId=328691052)).
 
 1. **`clashofclans.js`: bundle and expose league data.** Extend `update:static` to copy
    `war_leagues`, `league_tiers`, `capital_leagues` and `builder_leagues`, and export typed
