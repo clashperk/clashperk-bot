@@ -1,33 +1,10 @@
 import { APIPlayer } from 'clashofclans.js';
-import moment from 'moment';
 import { container } from 'tsyringe';
 import { api, encode } from '../api/axios.js';
 import { BattleLogDto, LegendDayDto } from '../api/generated.js';
 import { Client } from '../struct/client.js';
-import { Collections, LeaguePromotionsMap } from '../util/constants.js';
+import { LeaguePromotionsMap } from '../util/constants.js';
 import { Season, Util } from '../util/toolkit.js';
-
-export const getDailyLegendEntries = async (playerTag: string) => {
-  const client = container.resolve(Client);
-  const result = await client.db
-    .collection(Collections.LEGEND_ATTACKS)
-    .findOne({ tag: playerTag, seasonId: Season.leagueId });
-
-  return (result?.logs ?? []).reduce<Record<string, { start: number; end: number; diff: number }>>(
-    (record, log) => {
-      const date = moment(log.timestamp).subtract(5, 'hours').toISOString().slice(0, 10);
-      if (!record[date]) {
-        record[date] = { start: log.start, end: log.end, diff: log.inc };
-      } else {
-        record[date].end = log.end;
-        record[date].diff += log.inc;
-      }
-
-      return record;
-    },
-    {}
-  );
-};
 
 export const getLegendTimestampAgainstDay = (day?: number) => {
   if (!day) return { ...Util.getCurrentLegendTimestamp(), day: Util.getLegendDay() };
@@ -38,19 +15,23 @@ export const getLegendTimestampAgainstDay = (day?: number) => {
 };
 
 export const getLegendBattleLog = async (playerTag: string): Promise<BattleLogDto[]> => {
-  const [result, logsMap] = await Promise.all([
+  const [result, days] = await Promise.all([
     api.players.getPlayerBattleLog({ playerTag: encode(playerTag) }),
-    getDailyLegendEntries(playerTag)
+    getLegendDays(playerTag).catch(() => [] as LegendDayDto[])
   ]);
   if (!result?.data?.items) return [];
+  const dayByDate = new Map(days.map((day) => [day.date, day]));
   return result.data.items
     .filter((b) => b.battleType === 'legend')
-    .map((log) => ({
-      ...log,
-      trophies: logsMap[log.battleDate]?.end ?? log.trophies,
-      startTrophies: logsMap[log.battleDate]?.start ?? log.trophies,
-      endTrophies: logsMap[log.battleDate]?.end ?? log.trophies
-    }));
+    .map((log) => {
+      const day = dayByDate.get(log.battleDate);
+      return {
+        ...log,
+        trophies: day?.currentTrophies ?? log.trophies,
+        startTrophies: day?.initialTrophies ?? log.trophies,
+        endTrophies: day?.currentTrophies ?? log.trophies
+      };
+    });
 };
 
 export const getLegendDays = async (
