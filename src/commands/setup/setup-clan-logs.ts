@@ -42,7 +42,7 @@ const logGroups: { name: string; logs: LogMap }[] = [
       },
       [ClanLogType.MONTHLY_DONATION_LOG]: {
         label: 'Donation Log (Monthly)',
-        description: 'Recurring every last Monday of the month'
+        description: 'Recurring every 28 days, when the league season ends'
       },
 
       [ClanLogType.CLAN_GAMES_EMBED_LOG]: {
