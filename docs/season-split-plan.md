@@ -44,7 +44,8 @@
 ## Open
 
 - docs.clashperk.com: regenerate the command pages, and fix the donation log's "last Monday" wording.
-- Dashboard: season wording.
-- Known data problems, carried over unchanged by the migration:
+  Dashboard: season wording ([board](https://github.com/orgs/clashperk/projects/6?pane=issue&itemId=328690853)).
+- Known data problems, carried over unchanged by the migration
+  ([clashperk-backend#224](https://github.com/clashperk/clashperk-backend/issues/224)):
   - The `legend_players` 2025-10 / 2025-11 overlap.
   - `PlayerSeasons` rows from summer 2026 written under the previous season's id.

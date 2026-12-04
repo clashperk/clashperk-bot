@@ -275,8 +275,9 @@ read live at the draw (cached 60 seconds for entering and the entrant list), no 
 
 ## Open items
 
+Each is an item on the [ClashPerk board](https://github.com/orgs/clashperk/projects/6).
+
 - Smoke-test in a server: create (all three modes) → enter → live count → draw → reroll → cancel,
-  and a dashboard-created giveaway posting.
-- Confirm a count edit keeps the banner on a live message.
-- `docs.clashperk.com` user-facing page.
-- Winner role reward.
+  and a dashboard-created giveaway posting. Confirm a count edit keeps the banner on a live message
+  ([board](https://github.com/orgs/clashperk/projects/6?pane=issue&itemId=328690648)).
+- Winner role reward ([board](https://github.com/orgs/clashperk/projects/6?pane=issue&itemId=328690754)).
