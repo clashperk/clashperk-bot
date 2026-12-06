@@ -218,7 +218,6 @@ export class TicketHandler {
   public watchPanelPosts() {
     this.client.changeStreams.on<TicketPanelPostEntity>(
       Collections.TICKET_PANEL_POSTS,
-      { operationType: 'insert' },
       (change) => {
         if (change.operationType === 'insert') void this.postPanel(change.fullDocument);
       }

@@ -170,7 +170,7 @@ export class Enqueuer {
     await this.flagAlertLog.init();
 
     await this.broadcast();
-    // init runs again after every maintenance break; the change streams must open once.
+    // init runs again after every maintenance break. The routes must register once.
     if (this.watching) return;
     this.watching = true;
     this.watchClanLogs();
@@ -180,20 +180,8 @@ export class Enqueuer {
 
   /** Flag alert logs set up outside this bot (e.g. the web dashboard) reload like `/setup server-logs`. */
   private watchFlagAlertLogs() {
-    const settingFields = ['channelId', 'roleId', 'useAutoRole'];
-    const changed = settingFields.flatMap((field) => [
-      { [`updateDescription.updatedFields.${field}`]: { $exists: true } },
-      { 'updateDescription.removedFields': field }
-    ]);
-
     this.client.changeStreams.on<FlagAlertLogsEntity>(
       Collections.FLAG_ALERT_LOGS,
-      {
-        $or: [
-          { operationType: { $in: ['insert', 'replace', 'delete'] } },
-          { operationType: 'update', $or: changed }
-        ]
-      },
       async (change) => {
         if (!('documentKey' in change)) return;
         if (change.operationType === 'delete') {
@@ -210,51 +198,32 @@ export class Enqueuer {
 
   /**
    * Logs set up outside this bot (e.g. the web dashboard) reload like `/setup clan-logs` does.
-   * Only setting changes count; the bot's own `messageId`/`lastPostedAt` writes are ignored.
+   * change-relay passes only setting changes, not the bot's own `messageId`/`lastPostedAt` writes.
    */
   private watchClanLogs() {
-    const settingFields = ['channelId', 'isEnabled', 'roleId', 'color', 'metadata'];
-    const changed = settingFields.flatMap((field) => [
-      { [`updateDescription.updatedFields.${field}`]: { $exists: true } },
-      { 'updateDescription.removedFields': field }
-    ]);
+    this.client.changeStreams.on<ClanLogsEntity>(Collections.CLAN_LOGS, async (change) => {
+      if (!('documentKey' in change)) return;
+      this.deleteLog(change.documentKey._id.toHexString());
+      if (change.operationType === 'delete' || !change.fullDocument) return;
 
-    this.client.changeStreams.on<ClanLogsEntity>(
-      Collections.CLAN_LOGS,
-      {
-        $or: [
-          { operationType: { $in: ['insert', 'replace', 'delete'] } },
-          { operationType: 'update', $or: changed }
-        ]
-      },
-      async (change) => {
-        if (!('documentKey' in change)) return;
-        this.deleteLog(change.documentKey._id.toHexString());
-        if (change.operationType === 'delete' || !change.fullDocument) return;
-
-        const { guildId, clanTag } = change.fullDocument;
-        await this.add({ guild: guildId, tag: clanTag });
-      }
-    );
+      const { guildId, clanTag } = change.fullDocument;
+      await this.add({ guild: guildId, tag: clanTag });
+    });
   }
 
   /** Clans added or removed outside this bot (e.g. the web dashboard) start or stop like `/setup clan`. */
   private watchClanStores() {
-    this.client.changeStreams.on<ClanStoresEntity>(
-      Collections.CLAN_STORES,
-      { operationType: { $in: ['insert', 'delete'] } },
-      async (change) => {
-        if (change.operationType === 'insert') {
-          const { tag, guild } = change.fullDocument;
-          return await this.add({ tag, guild });
-        }
-        if (change.operationType !== 'delete') return;
-        // A delete carries only the ID; the cache knows which clan and server it was.
-        const id = change.documentKey._id.toHexString();
-        const clan = [...this.cached.values()].flat().find((c) => c._id === id);
-        if (clan) await this.delete({ tag: clan.tag, guild: clan.guild });
+    this.client.changeStreams.on<ClanStoresEntity>(Collections.CLAN_STORES, async (change) => {
+      if (change.operationType === 'insert') {
+        const { tag, guild } = change.fullDocument;
+        return await this.add({ tag, guild });
       }
-    );
+      if (change.operationType !== 'delete') return;
+      // A delete carries only the ID; the cache knows which clan and server it was.
+      const id = change.documentKey._id.toHexString();
+      const clan = [...this.cached.values()].flat().find((c) => c._id === id);
+      if (clan) await this.delete({ tag: clan.tag, guild: clan.guild });
+    });
   }
 
   public async add(data: { tag: string; guild: string }) {

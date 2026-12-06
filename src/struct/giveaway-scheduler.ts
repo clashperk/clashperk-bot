@@ -29,39 +29,35 @@ export class GiveawayScheduler {
   }
 
   public async init() {
-    this.client.changeStreams.on<GiveawaysEntity>(
-      Collections.GIVEAWAYS,
-      { operationType: { $in: ['insert', 'update', 'delete'] } },
-      (change) => {
-        if (change.operationType === 'delete') {
-          this.clear(change.documentKey._id.toHexString());
-          return;
-        }
-        if (change.operationType !== 'insert' && change.operationType !== 'update') return;
-
+    this.client.changeStreams.on<GiveawaysEntity>(Collections.GIVEAWAYS, (change) => {
+      if (change.operationType === 'delete') {
         this.clear(change.documentKey._id.toHexString());
-        const giveaway = change.fullDocument;
-        if (!giveaway || !this.client.ownsServerRecord(giveaway.guild, giveaway.applicationId))
-          return;
-
-        // Every draw, reroll and cancel renders here, whether the bot or the dashboard made it.
-        const updated =
-          change.operationType === 'update' ? change.updateDescription.updatedFields : {};
-        if (giveaway.status === 'ended' && updated && 'winners' in updated) {
-          this.client.giveawayManager.renderEnded(giveaway);
-        }
-        if (giveaway.status === 'cancelled' && updated?.status === 'cancelled') {
-          this.client.giveawayManager.renderCancelled(giveaway);
-        }
-        if (giveaway.status !== 'active') return;
-
-        if (!giveaway.messageId) this.client.giveawayManager.post(giveaway);
-        else if (Object.keys(updated ?? {}).some(isShownField)) {
-          this.client.giveawayManager.scheduleRefresh(giveaway.guild, giveaway._id.toHexString());
-        }
-        if (giveaway.endsAt.getTime() < Date.now() + this.refreshRate) this.queue(giveaway);
+        return;
       }
-    );
+      if (change.operationType !== 'insert' && change.operationType !== 'update') return;
+
+      this.clear(change.documentKey._id.toHexString());
+      const giveaway = change.fullDocument;
+      if (!giveaway || !this.client.ownsServerRecord(giveaway.guild, giveaway.applicationId))
+        return;
+
+      // Every draw, reroll and cancel renders here, whether the bot or the dashboard made it.
+      const updated =
+        change.operationType === 'update' ? change.updateDescription.updatedFields : {};
+      if (giveaway.status === 'ended' && updated && 'winners' in updated) {
+        this.client.giveawayManager.renderEnded(giveaway);
+      }
+      if (giveaway.status === 'cancelled' && updated?.status === 'cancelled') {
+        this.client.giveawayManager.renderCancelled(giveaway);
+      }
+      if (giveaway.status !== 'active') return;
+
+      if (!giveaway.messageId) this.client.giveawayManager.post(giveaway);
+      else if (Object.keys(updated ?? {}).some(isShownField)) {
+        this.client.giveawayManager.scheduleRefresh(giveaway.guild, giveaway._id.toHexString());
+      }
+      if (giveaway.endsAt.getTime() < Date.now() + this.refreshRate) this.queue(giveaway);
+    });
 
     await this._refresh();
     setInterval(this._refresh.bind(this), this.refreshRate).unref();

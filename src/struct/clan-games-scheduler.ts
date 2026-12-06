@@ -46,7 +46,6 @@ export class ClanGamesScheduler {
   public async init() {
     this.client.changeStreams.on<ClanGamesSchedulersEntity>(
       Collections.CLAN_GAMES_SCHEDULERS,
-      { operationType: { $in: ['insert', 'update', 'delete'] } },
       (change) => {
         if (change.operationType === 'insert') {
           const schedule = change.fullDocument;
