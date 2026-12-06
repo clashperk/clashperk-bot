@@ -79,7 +79,6 @@ export class Subscribers {
     this.collection = this.client.db.collection(Collections.PATREON_MEMBERS);
     this.client.changeStreams.on<WithId<PatreonMembersEntity>>(
       Collections.PATREON_MEMBERS,
-      { operationType: { $in: ['insert', 'update', 'delete'] } },
       async (change) => {
         if (change.operationType !== 'update' && change.operationType !== 'insert') return;
         await this.refresh();

@@ -264,12 +264,11 @@ export class Client extends DiscordClient<true> {
       .connect()
       .then(() => this.logger.info('Connected to MongoDB', { label: 'DATABASE' }));
     this.db = mongoClient.db(mongoClient.dbName);
-    this.changeStreams = new ChangeStreamHub(this.db);
+    await this.redis.connect();
+    this.changeStreams = new ChangeStreamHub(this.redis.changeEvents);
 
     this.settings = new SettingsProvider(this);
     await this.settings.init({ globalOnly: true });
-
-    await this.redis.connect();
 
     this.storage = new StorageHandler(this);
     this.enqueuer = new Enqueuer(this);

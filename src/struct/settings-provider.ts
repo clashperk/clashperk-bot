@@ -15,30 +15,22 @@ export class SettingsProvider {
     this.settingsCollection = client.db.collection(Collections.SETTINGS);
     this.featureFlagsCollection = client.db.collection(Collections.FEATURE_FLAGS);
 
-    client.changeStreams.on<Settings>(
-      Collections.SETTINGS,
-      { operationType: { $in: ['insert', 'update', 'delete'] } },
-      (change) => {
-        if (change.operationType === 'insert' || change.operationType === 'update') {
-          // An update's lookup finds nothing if the document was deleted in the meantime.
-          if (change.fullDocument)
-            this.settings.set(change.fullDocument.guildId, change.fullDocument);
-        }
+    client.changeStreams.on<Settings>(Collections.SETTINGS, (change) => {
+      if (change.operationType === 'insert' || change.operationType === 'update') {
+        // An update's lookup finds nothing if the document was deleted in the meantime.
+        if (change.fullDocument)
+          this.settings.set(change.fullDocument.guildId, change.fullDocument);
       }
-    );
+    });
 
-    client.changeStreams.on<FeatureFlagsEntity>(
-      Collections.FEATURE_FLAGS,
-      { operationType: { $in: ['insert', 'update', 'delete'] } },
-      (change) => {
-        if (change.operationType === 'insert' || change.operationType === 'update') {
-          if (change.fullDocument) this.flags.set(change.fullDocument.key, change.fullDocument);
-        }
-        if (change.operationType === 'delete') {
-          this.flags.delete(change.documentKey.key);
-        }
+    client.changeStreams.on<FeatureFlagsEntity>(Collections.FEATURE_FLAGS, (change) => {
+      if (change.operationType === 'insert' || change.operationType === 'update') {
+        if (change.fullDocument) this.flags.set(change.fullDocument.key, change.fullDocument);
       }
-    );
+      if (change.operationType === 'delete') {
+        this.flags.delete(change.documentKey.key);
+      }
+    });
   }
 
   public isFeatureEnabled(flagKey: FeatureFlags, distinctId: string | 'global') {
