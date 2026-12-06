@@ -16,6 +16,21 @@ import { BLUE_NUMBERS, EMOJIS, ORANGE_NUMBERS } from '../../util/emojis.js';
 import { recoverDonations } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
 
+const ratioAndTotal = [
+  {
+    $set: {
+      ratio: {
+        $cond: [
+          { $eq: ['$donationsReceived', 0] },
+          0,
+          { $round: [{ $divide: ['$donations', '$donationsReceived'] }, 2] }
+        ]
+      },
+      total: { $add: ['$donations', '$donationsReceived'] }
+    }
+  }
+];
+
 export default class DonationSummaryCommand extends Command {
   public constructor() {
     super('summary-donations', {
@@ -450,21 +465,6 @@ interface DonationStats {
   ratio: number;
   total: number;
 }
-
-const ratioAndTotal = [
-  {
-    $set: {
-      ratio: {
-        $cond: [
-          { $eq: ['$donationsReceived', 0] },
-          0,
-          { $round: [{ $divide: ['$donations', '$donationsReceived'] }, 2] }
-        ]
-      },
-      total: { $add: ['$donations', '$donationsReceived'] }
-    }
-  }
-];
 
 type SortType =
   'donations' | 'donationsReceived' | 'difference' | 'ratio' | 'townHallLevel' | 'total';
