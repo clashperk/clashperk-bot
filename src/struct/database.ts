@@ -17,7 +17,10 @@ import {
   SettingsEntity,
   UsersEntity
 } from '@app/entities';
-import { MongoClient } from 'mongodb';
+import { MongoClient, MongoClientOptions } from 'mongodb';
+
+// Each process runs only a few queries at once. Idle connections still cost the server a thread each.
+export const MONGO_CLIENT_OPTIONS: MongoClientOptions = { maxPoolSize: 10, maxIdleTimeMS: 60_000 };
 
 interface CollectionsMap {
   [Collections.CLAN_STORES]: ClanStoresEntity;
@@ -48,7 +51,7 @@ class MongoDbClient extends MongoClient {
   public dbName = 'clashperk';
 
   public constructor() {
-    super(process.env.MONGODB_URL!);
+    super(process.env.MONGODB_URL!, MONGO_CLIENT_OPTIONS);
   }
 }
 
