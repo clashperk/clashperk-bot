@@ -20,7 +20,11 @@ import {
 import { MongoClient, MongoClientOptions } from 'mongodb';
 
 // Each process runs only a few queries at once. Idle connections still cost the server a thread each.
-export const MONGO_CLIENT_OPTIONS: MongoClientOptions = { maxPoolSize: 10, maxIdleTimeMS: 60_000 };
+export const MONGO_CLIENT_OPTIONS: MongoClientOptions = {
+  appName: process.env.SERVICE_NAME ?? 'clashperk_bot',
+  maxPoolSize: 10,
+  maxIdleTimeMS: 60_000
+};
 
 interface CollectionsMap {
   [Collections.CLAN_STORES]: ClanStoresEntity;
