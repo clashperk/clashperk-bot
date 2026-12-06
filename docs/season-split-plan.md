@@ -40,11 +40,11 @@
 - The clan games cleanup cron fix (clashperk/service-backend#51).
 - The migration, on 2026-10-21.
 - `SEASON_SPLIT` removed from the bot, the backend and metrics-backend: start-date ids no longer depend on an env var.
+- The monthly donation log says "every 28 days, when the league season ends" in the bot (#585), the docs and the dashboard.
 
 ## Open
 
-- docs.clashperk.com: regenerate the command pages, and fix the donation log's "last Monday" wording.
-- Dashboard: season wording.
-- Known data problems, carried over unchanged by the migration:
+- Known data problems, carried over unchanged by the migration
+  ([clashperk-backend#224](https://github.com/clashperk/clashperk-backend/issues/224)):
   - The `legend_players` 2025-10 / 2025-11 overlap.
   - `PlayerSeasons` rows from summer 2026 written under the previous season's id.

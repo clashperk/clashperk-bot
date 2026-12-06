@@ -1,6 +1,7 @@
 import { CommandInteraction, MessageFlags } from 'discord.js';
 import { Command } from '../../lib/handlers.js';
 import { Util } from '../../util/toolkit.js';
+import { dashboardRow } from '../../util/helper.js';
 
 export default class AliasListCommand extends Command {
   public constructor() {
@@ -32,7 +33,9 @@ export default class AliasListCommand extends Command {
       ].join('\n')
     );
 
-    for (const content of chunks)
-      await interaction.followUp({ content, flags: MessageFlags.Ephemeral });
+    for (const [index, content] of chunks.entries()) {
+      const components = index === chunks.length - 1 ? [dashboardRow('/clans', 'aliases')] : [];
+      await interaction.followUp({ content, components, flags: MessageFlags.Ephemeral });
+    }
   }
 }

@@ -9,6 +9,7 @@ import {
   StringSelectMenuBuilder
 } from 'discord.js';
 import { Command } from '../../lib/handlers.js';
+import { logFailures } from '../../util/collectors.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { Util } from '../../util/toolkit.js';
 
@@ -247,10 +248,13 @@ export default class RemindersNowCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(CUSTOM_ID)) this.client.components.delete(id);
-      if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(CUSTOM_ID)) this.client.components.delete(id);
+        if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
+      })
+    );
   }
 
   private async clanGamesReminders(
@@ -430,10 +434,13 @@ export default class RemindersNowCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(customIds)) this.client.components.delete(id);
-      if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(customIds)) this.client.components.delete(id);
+        if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
+      })
+    );
   }
 
   private async capitalReminders(
@@ -615,10 +622,13 @@ export default class RemindersNowCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(customIds)) this.client.components.delete(id);
-      if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(customIds)) this.client.components.delete(id);
+        if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
+      })
+    );
   }
 
   private async getClanWarsTexts(

@@ -13,6 +13,7 @@ import {
 import { AnyBulkWriteOperation, ObjectId } from 'mongodb';
 import { title, unique } from 'radash';
 import { container } from 'tsyringe';
+import { getClanDonations } from '../helper/donations.helper.js';
 import { Client } from '../struct/client.js';
 import { Collections, FeatureFlags, Settings, UNRANKED_TIER_ID, isDiscordId } from './constants.js';
 import { Season, Util } from './toolkit.js';
@@ -188,39 +189,7 @@ export const recoverDonations = async (clan: APIClan, season: string) => {
 
   client.logger.log(`Recovering donations for ${clan.tag}...`, { label: 'DonationRecovery' });
 
-  const rows = await client.clickhouse
-    .query({
-      format: 'JSON',
-      query: `
-      SELECT
-        tag,
-        SUM(if(action = 'DONATED', value, 0))  AS donated,
-        SUM(if(action = 'RECEIVED', value, 0)) AS received
-      FROM
-        donation_records
-      WHERE
-        clanTag = {clanTag: String}
-        AND createdAt >= {startDate: DateTime}
-        AND createdAt <= {endDate: DateTime}
-      GROUP BY
-        tag
-      ORDER BY
-        donated DESC, received DESC
-      LIMIT 200
-    `,
-      query_params: {
-        clanTag: clan.tag,
-        startDate: Math.floor(startTime.getTime() / 1000),
-        endDate: Math.floor(endTime.getTime() / 1000)
-      }
-    })
-    .then((res) => res.json<AggregatedRaw>());
-
-  const data = rows.data.map((row) => ({
-    ...row,
-    donated: Number(row.donated),
-    received: Number(row.received)
-  }));
+  const donations = await getClanDonations(clan.tag, startTime, endTime);
 
   const membersMap = clan.memberList.reduce<Record<string, { donated: number; received: number }>>(
     (record, item) => {
@@ -233,17 +202,16 @@ export const recoverDonations = async (clan: APIClan, season: string) => {
     {}
   );
 
-  const playersMap = data.reduce<Record<string, { donated: number; received: number }>>(
-    (record, item) => {
-      const member = membersMap[item.tag] ?? { donated: 0, received: 0 };
-      record[item.tag] = {
-        donated: Math.max(item.donated, member.donated),
-        received: Math.max(item.received, member.received)
-      };
-      return record;
-    },
-    {}
-  );
+  const playersMap = [...donations.values()].reduce<
+    Record<string, { donated: number; received: number }>
+  >((record, item) => {
+    const member = membersMap[item.tag] ?? { donated: 0, received: 0 };
+    record[item.tag] = {
+      donated: Math.max(item.donations, member.donated),
+      received: Math.max(item.donationsReceived, member.received)
+    };
+    return record;
+  }, {});
 
   const tags = Object.keys(playersMap);
   if (!tags.length) return;
@@ -312,14 +280,4 @@ export const unitsFlatten = (data: APIPlayer, { withEquipment = true }) => {
       village: u.village
     }))
   ];
-};
-
-interface AggregatedResult {
-  tag: string;
-  donated: number;
-  received: number;
-}
-
-type AggregatedRaw = {
-  [K in keyof AggregatedResult]: string;
 };

@@ -5,7 +5,7 @@ import { NodeOptions, httpIntegration, rewriteFramesIntegration } from '@sentry/
 const CHILD_SPAN_RATE = 0.1;
 
 // Webhook and interaction URLs carry a token that lets anyone post as the bot.
-const DISCORD_TOKEN_PATH = /\/(webhooks|interactions)\/(\d+)\/[^/?#\s"]+/g;
+const DISCORD_TOKEN_PATH = /\/(webhooks|interactions)\/(\d+)\/[^/?#\s"']+/g;
 
 const redactTokens = (value: string) => value.replace(DISCORD_TOKEN_PATH, '/$1/$2/[token]');
 
@@ -39,6 +39,11 @@ export const sentryConfig: NodeOptions = {
     span.description &&= redactTokens(span.description);
     redactStringValues(span.data);
     return span;
+  },
+  beforeSendLog(log) {
+    log.message = redactTokens(String(log.message));
+    redactStringValues(log.attributes);
+    return log;
   },
   beforeBreadcrumb(breadcrumb) {
     breadcrumb.message &&= redactTokens(breadcrumb.message);

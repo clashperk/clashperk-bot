@@ -5,16 +5,17 @@ import {
   GuildTextBasedChannel,
   Message,
   MessageFlags,
-  PermissionsString,
   RESTJSONErrorCodes
 } from 'discord.js';
 import { api } from '../api/axios.js';
 import {
+  announcementPings,
   buildActiveGiveaway,
   buildCancelledGiveaway,
   buildEndedGiveaway,
   ATTACHED_BANNER,
   GIVEAWAY_BANNER_NAME,
+  giveawayComponents,
   GiveawayView,
   isStoredBanner,
   NO_PINGS,
@@ -51,17 +52,6 @@ export class GiveawayManager {
     return clans.filter((clan) => chosen.has(clan.tag)).map((clan) => clan.name);
   }
 
-  /** A channel ClashPerk can post in, or null. A banner also needs Attach Files, but it's optional. */
-  public postableChannel(channelId: string): GuildTextBasedChannel | null {
-    const channel = this.client.channels.cache.get(channelId);
-    if (!channel?.isTextBased() || channel.isDMBased()) return null;
-    const needed: PermissionsString[] = [
-      'ViewChannel',
-      channel.isThread() ? 'SendMessagesInThreads' : 'SendMessages'
-    ];
-    return channel.permissionsFor(this.client.user!)?.has(needed) ? channel : null;
-  }
-
   /** Posts a giveaway that has no message yet, whether it came from Discord or the dashboard. */
   public async post(giveaway: GiveawaysEntity) {
     const giveawayId = giveaway._id.toHexString();
@@ -70,7 +60,8 @@ export class GiveawayManager {
 
     const ref = { guildId: giveaway.guild, giveawayId };
     try {
-      const channel = this.postableChannel(giveaway.channelId);
+      // A banner also needs Attach Files, but it's optional.
+      const channel = this.client.postableChannel(giveaway.channelId);
       if (!channel) return await this.cancelUnpostable(ref, 'no channel or permission');
 
       const view = viewFromEntity(
@@ -91,11 +82,12 @@ export class GiveawayManager {
   }
 
   private async send(channel: GuildTextBasedChannel, view: GiveawayView) {
+    const pings = announcementPings(view.announcement);
     if (isStoredBanner(view.imageUrl) || !view.imageUrl) {
       return channel.send({
-        components: [buildActiveGiveaway(view)],
+        components: giveawayComponents(view, buildActiveGiveaway(view)),
         flags: MessageFlags.IsComponentsV2,
-        allowedMentions: NO_PINGS
+        allowedMentions: pings
       });
     }
     // A link from before the API kept its own copy: attach the file instead.
@@ -109,19 +101,22 @@ export class GiveawayManager {
     if (banner.ok) {
       const posted = await channel
         .send({
-          components: [buildActiveGiveaway({ ...view, imageUrl: ATTACHED_BANNER })],
+          components: giveawayComponents(
+            view,
+            buildActiveGiveaway({ ...view, imageUrl: ATTACHED_BANNER })
+          ),
           files: [new AttachmentBuilder(banner.image.data, { name: GIVEAWAY_BANNER_NAME })],
           flags: MessageFlags.IsComponentsV2,
-          allowedMentions: NO_PINGS
+          allowedMentions: pings
         })
         .catch(() => null);
       // A broken link, a non-image or a file too big: post without the banner rather than not at all.
       if (posted) return posted;
     }
     return channel.send({
-      components: [buildActiveGiveaway({ ...view, imageUrl: null })],
+      components: giveawayComponents(view, buildActiveGiveaway({ ...view, imageUrl: null })),
       flags: MessageFlags.IsComponentsV2,
-      allowedMentions: NO_PINGS
+      allowedMentions: pings
     });
   }
 
@@ -156,7 +151,8 @@ export class GiveawayManager {
     const attached = message.attachments.some((file) => file.name === GIVEAWAY_BANNER_NAME);
     const keepsFile = attached && !!view.imageUrl && !isStoredBanner(view.imageUrl);
     await message.edit({
-      components: [
+      components: giveawayComponents(
+        view,
         buildActiveGiveaway({
           ...view,
           imageUrl: keepsFile
@@ -165,7 +161,7 @@ export class GiveawayManager {
               ? view.imageUrl
               : null
         })
-      ],
+      ),
       ...(keepsFile ? {} : { attachments: [] }),
       flags: MessageFlags.IsComponentsV2,
       allowedMentions: NO_PINGS
@@ -185,9 +181,10 @@ export class GiveawayManager {
     if (!channel?.isTextBased() || channel.isDMBased()) return;
 
     const message = await this.fetchMessage(giveaway.channelId, giveaway.messageId);
+    const view = finishedView(giveaway);
     await message
       ?.edit({
-        components: [buildEndedGiveaway(viewFromEntity(giveaway), giveaway.winners)],
+        components: giveawayComponents(view, buildEndedGiveaway(view, giveaway.winners)),
         attachments: [],
         flags: MessageFlags.IsComponentsV2,
         allowedMentions: NO_PINGS
@@ -204,13 +201,20 @@ export class GiveawayManager {
 
   public async renderCancelled(giveaway: GiveawaysEntity) {
     const message = await this.fetchMessage(giveaway.channelId, giveaway.messageId);
+    const view = finishedView(giveaway);
     await message
       ?.edit({
-        components: [buildCancelledGiveaway(giveaway.prize)],
+        components: giveawayComponents(view, buildCancelledGiveaway(view)),
         attachments: [],
         flags: MessageFlags.IsComponentsV2,
         allowedMentions: NO_PINGS
       })
       .catch(() => null);
   }
+}
+
+/** The edit drops attachments, so only a banner kept by link stays. */
+function finishedView(giveaway: GiveawaysEntity): GiveawayView {
+  const view = viewFromEntity(giveaway);
+  return { ...view, imageUrl: isStoredBanner(view.imageUrl) ? view.imageUrl : null };
 }

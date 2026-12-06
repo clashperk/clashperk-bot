@@ -12,6 +12,7 @@ import { WithId } from 'mongodb';
 import { cluster, title as toTitle } from 'radash';
 import { Command } from '../../lib/handlers.js';
 import { logActionsMap } from './setup-clan-logs.js';
+import { dashboardButton } from '../../util/helper.js';
 
 function title(str: string) {
   return toTitle(str).replace(/cwl/i, 'CWL');
@@ -50,7 +51,8 @@ export default class SetupListCommand extends Command {
       new ButtonBuilder()
         .setCustomId(customIds.logs)
         .setStyle(ButtonStyle.Primary)
-        .setLabel('Enabled Logs')
+        .setLabel('Enabled Logs'),
+      dashboardButton('/clans', 'setup')
     );
 
     if ((args.clans && clans.length) || args.logs) {

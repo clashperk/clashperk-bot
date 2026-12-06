@@ -78,6 +78,21 @@ export interface TicketPanelEntity {
   updatedAt: Date;
 }
 
+/** A dashboard request to post a panel. The bot that owns the server posts it and fills in the result. */
+export interface TicketPanelPostEntity {
+  _id: ObjectId;
+  guildId: string;
+  panelId: string;
+  channelId: string;
+  applicationId: string | null;
+  requestedBy: string;
+  status: 'pending' | 'posted' | 'failed';
+  messageId: string | null;
+  error: 'panel_deleted' | 'missing_channel' | 'missing_permissions' | null;
+  createdAt: Date;
+  postedAt?: Date;
+}
+
 export interface TicketGuildSettingsEntity {
   _id: ObjectId;
   guildId: string;

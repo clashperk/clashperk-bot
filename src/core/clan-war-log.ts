@@ -203,6 +203,7 @@ export class ClanWarLog extends RootLog {
   private async mutate(cache: Cache, data: Feed, message: APIMessage | null) {
     if (!message) {
       if (cache.message) delete cache.message;
+      cache.failed += 1;
 
       const update: UpdateFilter<ClanLogsEntity> = {
         $set: { 'metadata.uid': data.uid, 'updatedAt': new Date() },
@@ -218,9 +219,13 @@ export class ClanWarLog extends RootLog {
       return this.collection.updateOne({ _id: cache._id }, update);
     }
 
+    // Editing the posted message changes nothing stored, so it skips the write.
     if (data.warTag) {
-      cache.rounds[data.round] = { warTag: data.warTag, message: message.id };
+      const round = cache.rounds[data.round];
+      if (!cache.failed && round?.warTag === data.warTag && round.message === message.id) return;
 
+      cache.rounds[data.round] = { warTag: data.warTag, message: message.id };
+      cache.failed = 0;
       return this.collection.updateOne(
         { _id: cache._id },
         {
@@ -233,8 +238,11 @@ export class ClanWarLog extends RootLog {
       );
     }
 
+    if (!cache.failed && cache.uid === data.uid && cache.message === message.id) return;
+
     cache.uid = data.uid;
     cache.message = message.id;
+    cache.failed = 0;
     return this.collection.updateOne(
       { _id: cache._id },
       {
@@ -678,6 +686,7 @@ export class ClanWarLog extends RootLog {
       deepLink: data.deepLink,
       logType: data.logType,
       retries: 0,
+      failed: data.failed ?? 0,
       uid: data.metadata?.uid,
       rounds: data.metadata?.rounds ?? {},
       webhook: data.webhook?.id ? new WebhookClient(data.webhook) : null
@@ -748,7 +757,7 @@ interface Cache {
   logType: ClanLogType;
   deepLink?: string;
   retries: number;
-  // metadata
+  failed: number;
   uid: string;
   rounds: Record<number, { warTag: string; message: string }>;
 }

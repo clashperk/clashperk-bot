@@ -30,6 +30,7 @@ import moment from 'moment';
 import { ObjectId } from 'mongodb';
 import ms from 'ms';
 import { Args, Command } from '../../lib/handlers.js';
+import { logFailures } from '../../util/collectors.js';
 import { dashboardLink } from '../../util/helper.js';
 
 const dashboardText = () =>
@@ -486,10 +487,13 @@ export default class RemindersCreateCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(customIds)) this.client.components.delete(id);
-      if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(customIds)) this.client.components.delete(id);
+        if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
+      })
+    );
   }
 
   private async clanGamesReminders(
@@ -790,10 +794,13 @@ export default class RemindersCreateCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(customIds)) this.client.components.delete(id);
-      if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(customIds)) this.client.components.delete(id);
+        if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
+      })
+    );
   }
 
   private async capitalReminders(
@@ -1101,10 +1108,13 @@ export default class RemindersCreateCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(customIds)) this.client.components.delete(id);
-      if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(customIds)) this.client.components.delete(id);
+        if (!/delete/i.test(reason)) await interaction.editReply({ components: mutate(true) });
+      })
+    );
   }
 
   private getStatic(dur: number) {

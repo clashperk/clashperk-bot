@@ -22,6 +22,8 @@ export interface GiveawaysEntity {
   title?: string | null;
   /** Replaces the default line under the heading. Markdown. */
   description?: string | null;
+  /** Markdown posted above the giveaway. Its role and @everyone mentions ping once, when posted. */
+  announcement?: string | null;
   imageUrl: string | null;
   winnerCount: number;
   eligibility: GiveawayEligibility;

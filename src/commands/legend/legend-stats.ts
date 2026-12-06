@@ -18,7 +18,7 @@ import { api } from '../../api/axios.js';
 import { Command } from '../../lib/handlers.js';
 import { createTripleRateCard, createTrophyThresholdsGraph } from '../../struct/image-helper.js';
 import { EMOJIS } from '../../util/emojis.js';
-import { padEnd, padStart } from '../../util/helper.js';
+import { dashboardButton, padEnd, padStart } from '../../util/helper.js';
 import { Season } from '../../util/toolkit.js';
 
 const possibleRanks = [
@@ -95,7 +95,8 @@ export default class LegendStatsCommand extends Command {
       new ButtonBuilder()
         .setLabel('3-Star Rate')
         .setStyle(ButtonStyle.Secondary)
-        .setCustomId(customIds.triples)
+        .setCustomId(customIds.triples),
+      dashboardButton('/stats/legends', 'legend-stats', 'Legend Live')
     );
 
     if (!threshold.isLive && args.reference_date) {
@@ -211,7 +212,8 @@ export default class LegendStatsCommand extends Command {
       new ButtonBuilder()
         .setLabel('Ranking Thresholds')
         .setStyle(ButtonStyle.Primary)
-        .setCustomId(this.createId({ cmd: this.id }))
+        .setCustomId(this.createId({ cmd: this.id })),
+      dashboardButton('/stats/legends', 'legend-stats', 'Legend Live')
     );
 
     return interaction.editReply({

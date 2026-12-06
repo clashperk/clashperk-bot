@@ -209,6 +209,8 @@ export default class RosterManageCommand extends Command {
   ) {
     if (!ObjectId.isValid(args.roster))
       return interaction.editReply({ content: 'Invalid roster ID.' });
+    if (args.target_group && !ObjectId.isValid(args.target_group))
+      return interaction.editReply({ content: 'Invalid group ID.' });
 
     const rosterId = new ObjectId(args.roster);
     const roster = await this.client.rosterManager.get(rosterId);

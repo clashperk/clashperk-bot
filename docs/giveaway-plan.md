@@ -83,6 +83,9 @@ interface GiveawaysEntity {
   messageId: string | null;   // null until the bot posts and PATCHes it back
   hostUserId: string;
   prize: string;
+  title?: string | null;        // replaces the default heading
+  description?: string | null;  // replaces the default line under it. Markdown
+  announcement?: string | null; // Markdown above the card. Its role/@everyone mentions ping once, on the first post
   imageUrl: string | null;    // banner shown in the post, on our R2 CDN (see Images)
   winnerCount: number;        // default 1
   eligibility: GiveawayEligibility;
@@ -185,8 +188,10 @@ accent holds, top to bottom:
 - `SeparatorBuilder`, then an `ActionRowComponents` row with the **Enter** button.
 
 A v2 message carries **no `content` and no `embeds`** — everything is components, and the two cannot
-be mixed. The ended message and the winner announcement are built the same way (greyed accent, the
-Enter button disabled, winners listed).
+be mixed. An `announcement` is a top-level `TextDisplayBuilder` above the container
+(`giveawayComponents`). Only the first post pings its roles and @everyone (`announcementPings`). Edits
+use `NO_PINGS`. The ended and cancelled messages keep the heading, a custom description, the
+announcement and a banner kept by link, then add the result (Enter button disabled, winners listed).
 
 **Enter button** uses the persistent, restart-safe scheme (roster model): custom id
 `client.redis.createCustomId({ cmd: 'giveaway-enter', giveaway: <ObjectId hex> })`. On click,
@@ -194,10 +199,11 @@ Enter button disabled, winners listed).
 memory — it calls the enter endpoint and renders the result. Works across restarts and all clusters
 with no re-binding.
 
-**Images.** `imageUrl` is a link: the slash command's upload, or a link typed in the dashboard. When
-posting, the bot downloads it and attaches it to the message, referenced with `attachment://`, so the
-banner lives with the message and never expires. A broken link posts the giveaway without a banner.
-The ended message drops it.
+**Images.** `imageUrl` links to our own copy: the API converts the slash command's upload or a link typed
+in the dashboard to WebP (fits 1600×1600) and stores it in R2 under `giveaways/<guildId>/`
+(clashperk-backend#182). When posting, the bot downloads it and attaches it to the message, referenced
+with `attachment://`, so the banner lives with the message. A broken link posts the giveaway without a
+banner. The ended and cancelled messages show it by its stored link, since their edit drops attachments.
 
 **End-time timer**: new `src/struct/giveaway-scheduler.ts` modelled on `clan-war-scheduler.ts` —
 watch `Collections.GIVEAWAYS` via `client.changeStreams` for active giveaways, `setTimeout` to
@@ -260,8 +266,8 @@ line with this plan and the mockups:
 - **Live entry count** on the posted message, edited at most every 5 seconds. Edits send no files,
   so the message keeps its banner.
 - **Images.** Discord's slash command takes an upload, the dashboard takes an image link. Either way
-  the bot downloads it and attaches it to the message when posting, and posts without it if the
-  link fails. No R2.
+  the API keeps a WebP copy in R2 (clashperk-backend#182), and the bot attaches it to the message when
+  posting, and posts without it if the link fails.
 - **Entrants.** `GET /giveaways/:guildId/:id/entries` lists winners, then entrants with their
   Discord name, counting account, clan and tickets, for the dashboard's detail view.
 
@@ -270,8 +276,9 @@ read live at the draw (cached 60 seconds for entering and the entrant list), no 
 
 ## Open items
 
+Each is an item on the [ClashPerk board](https://github.com/orgs/clashperk/projects/6).
+
 - Smoke-test in a server: create (all three modes) → enter → live count → draw → reroll → cancel,
-  and a dashboard-created giveaway posting.
-- Confirm a count edit keeps the banner on a live message.
-- `docs.clashperk.com` user-facing page.
-- Winner role reward.
+  and a dashboard-created giveaway posting. Confirm a count edit keeps the banner on a live message
+  ([board](https://github.com/orgs/clashperk/projects/6?pane=issue&itemId=328690648)).
+- Winner role reward ([board](https://github.com/orgs/clashperk/projects/6?pane=issue&itemId=328690754)).

@@ -13,10 +13,11 @@ import {
 } from 'discord.js';
 import { cluster } from 'radash';
 import { getClanSwitchingMenu } from '../../helper/clans.helper.js';
+import { getClanDailyAverage } from '../../helper/activity.helper.js';
 import { Command } from '../../lib/handlers.js';
 import { MembersCommandOptions } from '../../util/command.options.js';
 import { CLAN_LABELS, CWL_LEAGUES, EMOJIS, ORANGE_NUMBERS, TOWN_HALLS } from '../../util/emojis.js';
-import { trimTag } from '../../util/helper.js';
+import { dashboardButton, trimTag } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
 
 const clanTypes: Record<string, string> = {
@@ -81,7 +82,8 @@ export default class ClanCommand extends Command {
         new ButtonBuilder()
           .setLabel('Clan Badge')
           .setStyle(ButtonStyle.Link)
-          .setURL(clan.badgeUrls.large)
+          .setURL(clan.badgeUrls.large),
+        dashboardButton(`/web/clans/${encodeURIComponent(clan.tag)}`, 'clan', 'View on web')
       );
 
     const menu = new StringSelectMenuBuilder()
@@ -159,7 +161,7 @@ export default class ClanCommand extends Command {
     ]);
 
     const [action, season, wars] = await Promise.all([
-      this.getActivity(clan),
+      getClanDailyAverage(clan.tag),
       this.getSeason(clan),
       this.getWars(clan.tag)
     ]);
@@ -168,8 +170,8 @@ export default class ClanCommand extends Command {
       fields.push(
         ...[
           '**Daily Average**',
-          `${EMOJIS.ACTIVITY} ${action.avgDailyActivity.toFixed()} Activities`,
-          `${EMOJIS.USER_BLUE} ${action.avgDailyOnline.toFixed()} Active Members`
+          `${EMOJIS.ACTIVITY} ${action.activityCount.toFixed()} Activities`,
+          `${EMOJIS.USER_BLUE} ${action.activeMemberCount.toFixed()} Active Members`
         ]
       );
     }
@@ -268,41 +270,6 @@ export default class ClanCommand extends Command {
       };
     }
     return null;
-  }
-
-  private async getActivity(
-    clan: APIClan
-  ): Promise<{ avgDailyActivity: number; avgDailyOnline: number } | null> {
-    const rows = await this.client.clickhouse
-      .query({
-        query: `
-          SELECT
-            avg(active_members) AS avg_daily_active_members,
-            avg(activity_count) AS avg_daily_activity_count
-          FROM
-          (
-            SELECT
-              timestamp,
-              uniqMerge(active_members) AS active_members,
-              sumMerge(activity_count) as activity_count
-            FROM daily_activities_mv
-            FINAL
-            WHERE timestamp >= now() - INTERVAL 30 DAY AND clanTag = {clanTag: String}
-            GROUP BY timestamp
-          );
-        `,
-        query_params: {
-          clanTag: clan.tag
-        }
-      })
-      .then((res) =>
-        res.json<{ avg_daily_activity_count: string; avg_daily_active_members: string }>()
-      );
-
-    return {
-      avgDailyOnline: Number(rows.data[0]?.avg_daily_active_members ?? 0),
-      avgDailyActivity: Number(rows.data[0]?.avg_daily_activity_count ?? 0)
-    };
   }
 
   private async getSeason(clan: APIClan) {

@@ -6,6 +6,7 @@ import {
   CommandInteraction,
   EmbedBuilder
 } from 'discord.js';
+import { api, encode } from '../../api/axios.js';
 import { Command } from '../../lib/handlers.js';
 import { Util } from '../../util/toolkit.js';
 import { fromReduced } from './summary-compo.js';
@@ -113,37 +114,17 @@ export default class SummaryClansCommand extends Command {
   }
 
   private async getJoinLeaveLogs(interaction: CommandInteraction<'cached'>, clans: APIClan[]) {
-    const rows = await this.client.clickhouse
-      .query({
-        query: `
-          SELECT
-            clanTag,
-            action,
-            COUNT(*) AS count
-          FROM player_activities
-          WHERE
-            clanTag IN {clanTags: Array(String)}
-            AND action IN ('JOINED_CLAN', 'LEFT_CLAN')
-            AND createdAt >= now() - INTERVAL 30 DAY
-          GROUP BY clanTag, action
-        `,
-        query_params: {
-          clanTags: clans.map((clan) => clan.tag)
-        }
-      })
-      .then((res) => res.json<{ clanTag: string; action: string; count: string }>());
-
-    const clanMap: Record<string, Record<string, number>> = {};
-    for (const row of rows.data) {
-      clanMap[row.clanTag] ??= {};
-      clanMap[row.clanTag][row.action] = Number(row.count);
-    }
-
-    const logs = clans.map((clan) => {
-      const join = clanMap[clan.tag]?.JOINED_CLAN ?? 0;
-      const leave = clanMap[clan.tag]?.LEFT_CLAN ?? 0;
-      return { name: clan.name, tag: clan.tag, join, leave };
-    });
+    const results = await Promise.all(
+      clans.map((clan) =>
+        api.clans.getClanActivityStats({ clanTag: encode(clan.tag), days: 30 }).catch(() => null)
+      )
+    );
+    const logs = clans.map((clan, i) => ({
+      name: clan.name,
+      tag: clan.tag,
+      join: results[i]?.data.joinCount ?? 0,
+      leave: results[i]?.data.leaveCount ?? 0
+    }));
 
     logs.sort((a, b) => b.leave - a.leave);
     logs.sort((a, b) => b.join - a.join);

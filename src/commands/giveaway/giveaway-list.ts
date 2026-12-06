@@ -3,6 +3,7 @@ import { CommandInteraction, time, TimestampStyles } from 'discord.js';
 import { api } from '../../api/axios.js';
 import { Command } from '../../lib/handlers.js';
 import { giveawayErrorText } from '../../util/giveaways.js';
+import { dashboardRow } from '../../util/helper.js';
 
 export default class GiveawayListCommand extends Command {
   public constructor() {
@@ -23,7 +24,10 @@ export default class GiveawayListCommand extends Command {
         status: 'active'
       });
       if (!data.giveaways.length) {
-        return interaction.editReply('No active giveaways right now.');
+        return interaction.editReply({
+          content: 'No active giveaways right now.',
+          components: [dashboardRow('/giveaways', 'giveaways')]
+        });
       }
 
       const lines = data.giveaways.slice(0, 20).map((giveaway) => {
@@ -35,7 +39,10 @@ export default class GiveawayListCommand extends Command {
         return `**${giveaway.prize}** — ends ${ends} · ${entries}\n${where}`;
       });
 
-      return interaction.editReply(lines.join('\n\n'));
+      return interaction.editReply({
+        content: lines.join('\n\n'),
+        components: [dashboardRow('/giveaways', 'giveaways')]
+      });
     } catch (error) {
       return interaction.editReply(giveawayErrorText(error, "I couldn't list the giveaways."));
     }

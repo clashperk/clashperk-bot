@@ -9,14 +9,18 @@ const RECENT_SEARCH_TTL = 60 * 60 * 24 * 7; // 7 days
 
 export class RedisService {
   // The ping keeps idle connections from being dropped by NAT/firewalls along the path to the VM.
+  // The offline queue rides out a reconnect. The timeout fails a queued command while Redis is down.
   public connection = createClient({
     url: process.env.REDIS_URL,
     disableOfflineQueue: false,
-    pingInterval: 30_000
+    pingInterval: 30_000,
+    commandOptions: { timeout: 5_000 }
   });
 
   public subscriber = this.connection.duplicate();
   public publisher = this.connection.duplicate();
+  // XREAD blocks on the server, so it gets its own connection and a timeout above its block time.
+  public changeEvents = this.connection.duplicate({ commandOptions: { timeout: 10_000 } });
 
   // Every client needs a listener: an 'error' event without one crashes the cluster.
   public constructor(private readonly client: Client) {
@@ -27,12 +31,16 @@ export class RedisService {
     this.publisher.on('error', (error) =>
       this.client.logger.error(error, { label: 'REDIS_PUBLISHER' })
     );
+    this.changeEvents.on('error', (error) =>
+      this.client.logger.error(error, { label: 'REDIS_CHANGE_EVENTS' })
+    );
   }
 
   public async connect() {
     await this.connection.connect();
     await this.subscriber.connect();
     await this.publisher.connect();
+    await this.changeEvents.connect();
     return this;
   }
 

@@ -1,68 +1,23 @@
-import { Collections } from '@app/constants';
 import { APIClan } from 'clashofclans.js';
 import { EmbedBuilder } from 'discord.js';
-import { container } from 'tsyringe';
-import { Client } from '../struct/client.js';
+import { api, encode } from '../api/axios.js';
 import { lastSeenTimestampFormat, padStart } from '../util/helper.js';
 
 export const lastSeenEmbedMaker = async (
   clan: APIClan,
   { color, scoreView }: { color?: number | null; scoreView?: boolean }
 ) => {
-  const client = container.resolve(Client);
-
-  const db = client.db.collection(Collections.PLAYERS);
-  const playerTags = clan.memberList.map((m) => m.tag);
-  const result = await db
-    .aggregate<{ lastSeen: Date; name: string; tag: string; townHallLevel?: number }>([
-      {
-        $match: { tag: { $in: playerTags } }
-      },
-      {
-        $project: {
-          name: '$name',
-          tag: '$tag',
-          lastSeen: '$lastSeen',
-          townHallLevel: '$townHallLevel'
-        }
-      }
-    ])
-    .toArray();
-
-  const rows = await client.clickhouse
-    .query({
-      query: `
-        SELECT
-          tag,
-          count() AS count
-        FROM player_activities
-        WHERE
-          tag in {tags: Array(String)}
-          AND createdAt >= {createdAt: DateTime}
-        GROUP BY tag
-      `,
-      query_params: {
-        tags: playerTags,
-        createdAt: scoreView
-          ? Math.floor(new Date().getTime() / 1000) - 30 * 24 * 60 * 60
-          : Math.floor(new Date().getTime() / 1000) - 24 * 60 * 60
-      }
-    })
-    .then((res) => res.json<{ tag: string; count: string }>());
-
-  const activityMap = rows.data.reduce<Record<string, number>>((record, item) => {
-    record[item.tag] = +item.count;
-    return record;
-  }, {});
+  const { data } = await api.clans.getClanLastSeen({ clanTag: encode(clan.tag) });
+  const seen = new Map(data.items.map((item) => [item.tag, item]));
 
   const _members = clan.memberList.map((m) => {
-    const mem = result.find((d) => d.tag === m.tag);
+    const mem = seen.get(m.tag);
     return {
       tag: m.tag,
       name: m.name,
       townHallLevel: m.townHallLevel.toString(),
-      count: activityMap[m.tag] || 0,
-      lastSeen: mem ? new Date().getTime() - new Date(mem.lastSeen).getTime() : 0
+      count: (scoreView ? mem?.scores.last30d : mem?.scores.last24h) ?? 0,
+      lastSeen: mem ? Date.now() - new Date(mem.lastSeen).getTime() : 0
     };
   });
 

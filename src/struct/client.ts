@@ -6,8 +6,10 @@ import {
   Client as DiscordClient,
   DefaultRestOptions,
   GatewayIntentBits,
+  GuildTextBasedChannel,
   Message,
   Options,
+  PermissionsString,
   User
 } from 'discord.js';
 import { Db, MongoClient } from 'mongodb';
@@ -32,7 +34,7 @@ import { GiveawayScheduler } from './giveaway-scheduler.js';
 import { ClashClient } from './clash-client.js';
 import { CommandsMap } from './commands-map.js';
 import { CustomBotManager } from './custom-bot-manager.js';
-import { mongoClient } from './database.js';
+import { MONGO_CLIENT_OPTIONS, mongoClient } from './database.js';
 import { GuildEventsHandler } from './guild-events-handler.js';
 import { RedisService } from './redis-service.js';
 import { Resolver } from './resolver.js';
@@ -192,6 +194,31 @@ export class Client extends DiscordClient<true> {
     );
   }
 
+  /**
+   * Whether this bot acts on a server record made from Discord or the dashboard. A record made in
+   * Discord names its bot. A dashboard one goes to the server's custom bot, or to ClashPerk.
+   */
+  public ownsServerRecord(guildId: string, applicationId?: string | null) {
+    if (!this.guilds.cache.has(guildId)) return false;
+    if (applicationId) return applicationId === this.user.id;
+    return !(this.settings.hasCustomBot(guildId) && !this.isCustom());
+  }
+
+  /** A channel this bot can send messages in, with any `extra` permissions, or null. */
+  public postableChannel(
+    channelId: string,
+    extra: PermissionsString[] = []
+  ): GuildTextBasedChannel | null {
+    const channel = this.channels.cache.get(channelId);
+    if (!channel?.isTextBased() || channel.isDMBased()) return null;
+    const needed: PermissionsString[] = [
+      'ViewChannel',
+      channel.isThread() ? 'SendMessagesInThreads' : 'SendMessages',
+      ...extra
+    ];
+    return channel.permissionsFor(this.user)?.has(needed) ? channel : null;
+  }
+
   public isPrimary() {
     return this.user.id === '526971716711350273';
   }
@@ -216,6 +243,7 @@ export class Client extends DiscordClient<true> {
     this.capitalRaidScheduler.init();
     this.clanWarScheduler.init();
     this.giveawayScheduler.init();
+    this.tickets.watchPanelPosts();
     this.guildEvents.init();
     this.rosterManager.init();
   }
@@ -226,19 +254,21 @@ export class Client extends DiscordClient<true> {
     await this.listenerHandler.register();
     await this.inhibitorHandler.register();
 
-    const globalMongoClient = new MongoClient(process.env.GLOBAL_MONGODB_URL!);
+    const globalMongoClient = new MongoClient(
+      process.env.GLOBAL_MONGODB_URL!,
+      MONGO_CLIENT_OPTIONS
+    );
     this.globalDb = globalMongoClient.db('global_tracking');
 
     await mongoClient
       .connect()
       .then(() => this.logger.info('Connected to MongoDB', { label: 'DATABASE' }));
     this.db = mongoClient.db(mongoClient.dbName);
-    this.changeStreams = new ChangeStreamHub(this.db);
+    await this.redis.connect();
+    this.changeStreams = new ChangeStreamHub(this.redis.changeEvents);
 
     this.settings = new SettingsProvider(this);
     await this.settings.init({ globalOnly: true });
-
-    await this.redis.connect();
 
     this.storage = new StorageHandler(this);
     this.enqueuer = new Enqueuer(this);

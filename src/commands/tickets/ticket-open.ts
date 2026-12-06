@@ -1,4 +1,4 @@
-import { Collections, PLAYER_LEAGUE_MAP, isDiscordId } from '@app/constants';
+import { Collections, PLAYER_LEAGUE_MAP, isDiscordId, mapMissingPermissions } from '@app/constants';
 import {
   PlayerLinksEntity,
   TicketEntity,
@@ -20,8 +20,11 @@ import {
   MessageComponentInteraction,
   MessageFlags,
   ModalBuilder,
+  Guild,
   OverwriteResolvable,
   PermissionFlagsBits,
+  PermissionsBitField,
+  PermissionsString,
   SectionBuilder,
   SeparatorSpacingSize,
   StringSelectMenuBuilder,
@@ -35,6 +38,15 @@ import { nanoid } from 'nanoid';
 import { Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { createInteractionCollector } from '../../util/collectors.js';
+import {
+  TICKET_BOT_PERMISSIONS,
+  TICKET_CREATOR_PERMISSIONS,
+  TICKET_REQUIRED_PERMISSIONS,
+  TICKET_STAFF_PERMISSIONS,
+  TICKET_VIEWER_PERMISSIONS
+} from '../../struct/ticket-handler.js';
+
+const CATEGORY_CHANNEL_LIMIT = 50;
 
 // Buttons inside a ticket that only staff may use; the creator can still open and get notified.
 const STAFF_ACTIONS = ['del-confirm', 'del-ticket', 'reply', 'set-clan', 'claim', 'unclaim'];
@@ -499,13 +511,38 @@ export default class TicketOpenCommand extends Command {
       return interaction
         .editReply({
           content:
-            'Could not create your ticket. The bot may be missing permissions, or the ticket category may be full (50 channels). Please contact the server staff.',
+            "Couldn't create your ticket. Ask the server staff to check ClashPerk's permissions.",
           components: []
         })
         .catch(() => null);
     } finally {
       await this.client.redis.connection.del(lockKey);
     }
+  }
+
+  /** What the bot has both server-wide and in the category, the most it can grant on a ticket. */
+  private ticketPermissions(guild: Guild, category: CategoryChannel | undefined) {
+    const server = guild.members.me?.permissions.bitfield ?? 0n;
+    const inCategory = category
+      ? (category.permissionsFor(this.client.user)?.bitfield ?? 0n)
+      : server;
+    return new PermissionsBitField(server & inCategory);
+  }
+
+  /** Why the bot can't create a ticket channel in this category (or the server), for staff to fix. */
+  private createProblem(granted: PermissionsBitField, category: CategoryChannel | undefined) {
+    const missing = granted.missing(TICKET_REQUIRED_PERMISSIONS);
+    if (missing.length) {
+      const names = mapMissingPermissions(missing).missingPerms;
+      if (!category) return `ClashPerk is missing the ${names} in this server.`;
+      // Discord calls Manage Roles "Manage Permissions" on a category.
+      const inCategory = names.replace('**Manage Roles**', '**Manage Permissions**');
+      return `ClashPerk is missing the ${inCategory} in the **${category.name}** category.`;
+    }
+    if (category && category.children.cache.size >= CATEGORY_CHANNEL_LIMIT) {
+      return `The **${category.name}** category is full (50 channels).`;
+    }
+    return null;
   }
 
   /** The user's open or sleeping ticket of this type. Records whose channel is gone are closed on the way. */
@@ -536,6 +573,22 @@ export default class TicketOpenCommand extends Command {
     answers: { question: string; answer: string }[]
   ) {
     const guild = interaction.guild;
+    const categoryId = btn.openCategoryId;
+    const category = categoryId
+      ? (guild.channels.cache.get(categoryId) as CategoryChannel | undefined)
+      : undefined;
+
+    // Checked before taking a ticket number, so a failed try doesn't use one up.
+    const granted = this.ticketPermissions(guild, category);
+    const problem = this.createProblem(granted, category);
+    if (problem) {
+      this.client.logger.debug(`${guild.id}: ${problem}`, { label: 'TICKET_OPEN' });
+      return interaction.editReply({
+        content: `Couldn't create your ticket. ${problem} Ask the server staff to fix it.`,
+        components: []
+      });
+    }
+
     const count = await this.client.tickets.nextTicketCount(guild.id);
 
     const channelName = resolveChannelName(btn.namingConvention || DEFAULT_NAMING, {
@@ -545,68 +598,18 @@ export default class TicketOpenCommand extends Command {
       accountTh: player?.townHallLevel
     });
 
-    const categoryId = btn.openCategoryId;
-    const category = categoryId
-      ? (guild.channels.cache.get(categoryId) as CategoryChannel | undefined)
-      : undefined;
-
+    const grantable = (permissions: PermissionsString[]) =>
+      permissions.filter((permission) => granted.has(permission));
     const permissionOverwrites: OverwriteResolvable[] = [
       {
         id: guild.roles.everyone.id,
         deny: [PermissionFlagsBits.ViewChannel]
       },
-      {
-        id: this.client.user.id,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.AttachFiles,
-          PermissionFlagsBits.EmbedLinks,
-          PermissionFlagsBits.ReadMessageHistory,
-          PermissionFlagsBits.ManageMessages,
-          PermissionFlagsBits.ManageChannels,
-          PermissionFlagsBits.CreatePrivateThreads,
-          PermissionFlagsBits.SendMessagesInThreads,
-          PermissionFlagsBits.MentionEveryone
-        ]
-      },
-      {
-        id: interaction.user.id,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.AttachFiles,
-          PermissionFlagsBits.EmbedLinks,
-          PermissionFlagsBits.ReadMessageHistory
-        ]
-      }
+      { id: this.client.user.id, allow: grantable(TICKET_BOT_PERMISSIONS) },
+      { id: interaction.user.id, allow: grantable(TICKET_CREATOR_PERMISSIONS) },
+      ...btn.pingRoleIds.map((id) => ({ id, allow: grantable(TICKET_STAFF_PERMISSIONS) })),
+      ...btn.viewOnlyRoleIds.map((id) => ({ id, allow: grantable(TICKET_VIEWER_PERMISSIONS) }))
     ];
-
-    for (const roleId of btn.pingRoleIds) {
-      permissionOverwrites.push({
-        id: roleId,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.AttachFiles,
-          PermissionFlagsBits.EmbedLinks,
-          PermissionFlagsBits.ReadMessageHistory,
-          PermissionFlagsBits.ManageMessages,
-          PermissionFlagsBits.ManageChannels
-        ]
-      });
-    }
-
-    for (const roleId of btn.viewOnlyRoleIds) {
-      permissionOverwrites.push({
-        id: roleId,
-        allow: [
-          PermissionFlagsBits.ViewChannel,
-          PermissionFlagsBits.SendMessages,
-          PermissionFlagsBits.ReadMessageHistory
-        ]
-      });
-    }
 
     const ticketChannel = await guild.channels.create({
       name: channelName,
@@ -1261,17 +1264,18 @@ export default class TicketOpenCommand extends Command {
     if (!channel) return interaction.editReply(this.reply('Channel not found.'));
 
     // Manage Channels on the claimer's own overwrite is what keeps them counted as staff here.
-    await channel.permissionOverwrites
-      .edit(interaction.user.id, {
-        ViewChannel: true,
-        SendMessages: true,
-        AttachFiles: true,
-        EmbedLinks: true,
-        ReadMessageHistory: true,
-        ManageMessages: true,
-        ManageChannels: true
-      })
-      .catch(() => null);
+    // Staff roles lose access next, so stop if the claimer's own access didn't stick.
+    const claimerAccess = await channel.permissionOverwrites
+      .edit(interaction.user.id, this.client.tickets.grantable(channel, TICKET_STAFF_PERMISSIONS))
+      .then(() => true)
+      .catch(() => false);
+    if (!claimerAccess) {
+      return interaction.editReply(
+        this.reply(
+          "Couldn't claim this ticket. ClashPerk needs the **Manage Permissions** permission in this channel."
+        )
+      );
+    }
 
     for (const roleId of [...(btn.pingRoleIds ?? []), ...(btn.viewOnlyRoleIds ?? [])]) {
       await channel.permissionOverwrites.delete(roleId).catch(() => null);

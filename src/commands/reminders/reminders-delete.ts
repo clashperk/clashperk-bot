@@ -21,6 +21,7 @@ import {
 import moment from 'moment';
 import { ObjectId } from 'mongodb';
 import { Command } from '../../lib/handlers.js';
+import { logFailures } from '../../util/collectors.js';
 import { hexToNanoId } from '../../util/helper.js';
 import { Util } from '../../util/toolkit.js';
 
@@ -245,15 +246,18 @@ export default class RemindersDeleteCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(customIds)) {
-        this.client.components.delete(id);
-      }
-      if (!/delete/i.test(reason))
-        await interaction.editReply({
-          components: state.reminders.size ? options(true, true, true) : []
-        });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(customIds)) {
+          this.client.components.delete(id);
+        }
+        if (!/delete/i.test(reason))
+          await interaction.editReply({
+            components: state.reminders.size ? options(true, true, true) : []
+          });
+      })
+    );
   }
 
   private async clanGamesReminders(
@@ -446,15 +450,18 @@ export default class RemindersDeleteCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(customIds)) {
-        this.client.components.delete(id);
-      }
-      if (!/delete/i.test(reason))
-        await interaction.editReply({
-          components: state.reminders.size ? options(true, true, true) : []
-        });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(customIds)) {
+          this.client.components.delete(id);
+        }
+        if (!/delete/i.test(reason))
+          await interaction.editReply({
+            components: state.reminders.size ? options(true, true, true) : []
+          });
+      })
+    );
   }
 
   private async capitalReminders(interaction: CommandInteraction<'cached'>, args: { id?: string }) {
@@ -648,14 +655,17 @@ export default class RemindersDeleteCommand extends Command {
       }
     });
 
-    collector.on('end', async (_, reason) => {
-      for (const id of Object.values(customIds)) {
-        this.client.components.delete(id);
-      }
-      if (!/delete/i.test(reason))
-        await interaction.editReply({
-          components: state.reminders.size ? options(true, true, true) : []
-        });
-    });
+    collector.on(
+      'end',
+      logFailures('reminder end', async (_, reason) => {
+        for (const id of Object.values(customIds)) {
+          this.client.components.delete(id);
+        }
+        if (!/delete/i.test(reason))
+          await interaction.editReply({
+            components: state.reminders.size ? options(true, true, true) : []
+          });
+      })
+    );
   }
 }

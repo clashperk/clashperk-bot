@@ -46,7 +46,6 @@ export class ClanGamesScheduler {
   public async init() {
     this.client.changeStreams.on<ClanGamesSchedulersEntity>(
       Collections.CLAN_GAMES_SCHEDULERS,
-      { operationType: { $in: ['insert', 'update', 'delete'] } },
       (change) => {
         if (change.operationType === 'insert') {
           const schedule = change.fullDocument;
@@ -434,15 +433,15 @@ export class ClanGamesScheduler {
   }
 
   private async _refresh() {
+    if (this.client.inMaintenance) return;
+
+    const now = Date.now();
     const cursor = this.schedulers.find({
-      timestamp: { $lt: new Date(Date.now() + this.refreshRate) }
+      triggered: false,
+      timestamp: { $lt: new Date(now + this.refreshRate) }
     });
 
-    const now = new Date().getTime();
     for await (const schedule of cursor) {
-      if (schedule.triggered) continue;
-      if (this.client.inMaintenance) continue;
-
       if (!this.client.guilds.cache.has(schedule.guild)) continue;
       if (this.queued.has(schedule._id.toHexString())) continue;
 

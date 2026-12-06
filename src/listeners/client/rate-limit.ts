@@ -55,8 +55,9 @@ export default class RateLimitListener extends Listener {
   }: RateLimitData) {
     this.count += 1;
     if (this.count >= 5) return this.client.enqueuer.pause(true);
+    // `route` has the ids in place of tokens. The full `url` holds the interaction token.
     this.client.logger.warn(
-      { timeToReset, limit, method, url, route, global, hash, majorParameter },
+      { timeToReset, limit, method, route, global, hash, majorParameter },
       { label: 'RATE_LIMIT' }
     );
 

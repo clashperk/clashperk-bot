@@ -1,4 +1,4 @@
-import { ATTACK_COUNTS, Collections, LEGEND_LEAGUE_ID } from '@app/constants';
+import { ATTACK_COUNTS, Collections } from '@app/constants';
 import { ClanLogsEntity, ClanLogType } from '@app/entities';
 import {
   Collection,
@@ -10,16 +10,12 @@ import {
 } from 'discord.js';
 import moment from 'moment';
 import { ObjectId, WithId } from 'mongodb';
-import { parallel } from 'radash';
-import { BattleLogDto } from '../api/generated.js';
-import { getLegendBattleLog } from '../helper/legends.helper.js';
+import { api, encode } from '../api/axios.js';
 import { padStart } from '../util/helper.js';
 import { Season, Util } from '../util/toolkit.js';
 import { Enqueuer } from './enqueuer.js';
 import { RootLog } from './root-log.js';
 
-// Every cluster posts right after the legend reset, so each clan's fetches stay few at a time.
-const BATTLE_LOG_CONCURRENCY = 3;
 // Battles started before the reset end up to ~3.5 min after it and are stored a minute or two later.
 const DAY_SETTLE_MS = 10 * 60 * 1000;
 // The day's last battles can be ingested a little after the reset, so an empty day is final only after this.
@@ -88,50 +84,14 @@ export class LegendLog extends RootLog {
     const season = Season.getLeagueSeason(new Date(endTime));
     const battleDate = new Date(startTime).toISOString().slice(0, 10);
 
-    const legendMembers = clan.memberList.filter(
-      (mem) => mem.leagueTier && mem.leagueTier.id === LEGEND_LEAGUE_ID
-    );
-    let failed = 0;
-    const battleLogResults = await parallel(BATTLE_LOG_CONCURRENCY, legendMembers, (m) =>
-      getLegendBattleLog(m.tag).catch(() => {
-        failed++;
-        return [] as BattleLogDto[];
-      })
-    );
-    // A partial summary would leave members out, so the next refresh tries again.
-    if (failed) return null;
+    const result = await api.clans
+      .getClanDailyLegendBattles({ clanTag: encode(clan.tag), battleDate })
+      .catch(() => null);
+    // A failed read is retried on the next refresh, while an empty day is final.
+    if (!result) return null;
 
-    const logsByTag = new Map<string, BattleLogDto[]>(
-      legendMembers.map((m, i) => [m.tag, battleLogResults[i]])
-    );
-
-    const members = [];
-    for (const [tag, battles] of logsByTag) {
-      const dayBattles = battles.filter((b) => b.battleDate === battleDate);
-      if (!dayBattles.length) continue;
-
-      const attacks = dayBattles.filter((b) => b.isAttack);
-      const defenses = dayBattles.filter((b) => !b.isAttack);
-
-      const trophiesFromAttacks = attacks.reduce((acc, b) => acc + b.trophyChange, 0);
-      const trophiesFromDefenses = defenses.reduce((acc, b) => acc + b.trophyChange, 0);
-      const netTrophies = trophiesFromAttacks + trophiesFromDefenses;
-      const lastBattle = dayBattles.at(0)!;
-      const currentTrophies = lastBattle.trophies;
-
-      members.push({
-        name: lastBattle.name,
-        tag,
-        attackCount: attacks.length,
-        defenseCount: defenses.length,
-        trophiesFromAttacks,
-        trophiesFromDefenses,
-        netTrophies,
-        currentTrophies
-      });
-    }
+    const members = result.data.items;
     if (!members.length) return NOTHING_TO_POST;
-    members.sort((a, b) => b.currentTrophies - a.currentTrophies);
 
     const embed = new EmbedBuilder()
       .setTitle(`${escapeMarkdown(clan.name)} (${clan.tag})`)
@@ -146,14 +106,14 @@ export class LegendLog extends RootLog {
         `\`GAIN  LOSS  FINAL \` **NAME**`,
         ...members.slice(0, 99).map((mem) => {
           const attacks = padStart(
-            `+${mem.trophiesFromAttacks}${ATTACK_COUNTS[Math.min(8, mem.attackCount)]}`,
+            `+${mem.offenseTrophies}${ATTACK_COUNTS[Math.min(8, mem.attackCount)]}`,
             5
           );
           const defense = padStart(
-            `-${Math.abs(mem.trophiesFromDefenses)}${ATTACK_COUNTS[Math.min(8, mem.defenseCount)]}`,
+            `-${Math.abs(mem.defenseTrophies)}${ATTACK_COUNTS[Math.min(8, mem.defenseCount)]}`,
             5
           );
-          return `\`${attacks} ${defense}  ${padStart(mem.currentTrophies, 4)} \` \u200e${escapeMarkdown(mem.name)}`;
+          return `\`${attacks} ${defense}  ${padStart(mem.trophies, 4)} \` \u200e${escapeMarkdown(mem.name)}`;
         })
       ].join('\n')
     );

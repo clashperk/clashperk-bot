@@ -39,7 +39,7 @@ The ticket system allows server admins to create **panels** — Discord messages
 | [src/commands/tickets/ticket-sleep.ts](src/commands/tickets/ticket-sleep.ts)                   | Puts a ticket to sleep                                                                |
 | [src/commands/tickets/ticket-info.ts](src/commands/tickets/ticket-info.ts)                     | Shows a **panel's** config, ticket counts and warnings                                |
 | [src/commands/tickets/ticket-add.ts](src/commands/tickets/ticket-add.ts)                       | Adds a user to a ticket channel                                                       |
-| [src/struct/ticket-handler.ts](src/struct/ticket-handler.ts)                                   | Shared lifecycle: close, sleep, reopen, auto-sleep sweep, ticket counter, status logs |
+| [src/struct/ticket-handler.ts](src/struct/ticket-handler.ts)                                   | Shared lifecycle: close, sleep, reopen, auto-sleep sweep, ticket counter, status logs, the panel message and dashboard posts |
 | [src/listeners/client/ticket-channel-delete.ts](src/listeners/client/ticket-channel-delete.ts) | Closes the record when a ticket channel is deleted by hand                            |
 | [src/entities/tickets.entity.ts](src/entities/tickets.entity.ts)                               | TypeScript interfaces for DB collections                                              |
 
@@ -291,7 +291,11 @@ The dashboard uses a `createMessageComponentCollector` (10-minute timeout, filte
 
 **Required bot permissions (target channel):** `ViewChannel, SendMessages, AttachFiles, EmbedLinks, ReadMessageHistory, ManageMessages, ManageChannels, ManageRoles, CreatePrivateThreads, SendMessagesInThreads, MentionEveryone, UseExternalEmojis`
 
-Fetches the panel from DB, builds the embed and button row(s), and posts `{ embeds: [embed], components: [rows] }` to the target channel.
+Fetches the panel from DB and posts `TicketHandler.panelMessage(panel)`: `{ embeds: [embed], components: [rows] }`.
+
+### Posting from the dashboard
+
+The dashboard calls `POST /tickets/:guildId/panels/:panelId/posts` with a channel. The API checks the channel is one of the server's own, then inserts a `TicketPanelPosts` record with `status: 'pending'`. In production, `TicketHandler.watchPanelPosts` picks up the insert from the change stream. The bot that owns the server (`client.ownsServerRecord`, the same rule as giveaways) sends `panelMessage(panel)` and sets `status: 'posted'` with `messageId`, or `status: 'failed'` with `error`: `panel_deleted`, `missing_channel` or `missing_permissions` (it needs View Channel, Send Messages and Embed Links). Other errors leave it pending: a sweep every 5 minutes retries pending posts between 30 seconds and 1 hour old. The dashboard polls `GET .../posts/:postId` for the result.
 
 ### Display modes
 
@@ -316,7 +320,7 @@ There's no `action`: with it the JSON is 101 characters, which pushes it into Re
 
 `defer=false` tells the handler framework **not** to auto-defer, because the first response may need to be `showModal()`.
 
-### Extra buttons in `buildPanelComponents`
+### Extra buttons in `panelComponents`
 
 `panel.extraButtons` are appended after the Create Ticket buttons and chunked into action rows of 5:
 
@@ -400,15 +404,15 @@ Returns formatted options. Returns `null` and sends an ephemeral error listing u
 
 ### `createTicketChannel`
 
-`createTicketChannel` takes a Redis lock (`ticket:opening:<guildId>:<userId>`, 60 s) and repeats the duplicate check under it. A stale select, a second modal or a double click can't create a second ticket. Any error is logged and shown to the user as an ephemeral message (missing permissions, or a category at Discord's 50-channel limit).
+`createTicketChannel` takes a Redis lock (`ticket:opening:<guildId>:<userId>`, 60 s) and repeats the duplicate check under it. A stale select, a second modal or a double click can't create a second ticket. Any error is logged and shown to the user as an ephemeral message.
 
-`createTicket` then:
+`createTicket` first checks the open category (or the server when none is set): the bot needs `TICKET_REQUIRED_PERMISSIONS` (View Channel, Send Messages, Embed Links, Read Message History, Manage Channels, Manage Roles) both server-wide and in the category, and the category must have under 50 channels. If not, the member is told what's missing in which category, for example "ClashPerk is missing the **View Channel** and **Manage Permissions** permissions in the **Leadership** category", and no ticket number is used. Then it:
 
 1. Gets the next ticket number from `TicketHandler.nextTicketCount`: an atomic `$inc`-style pipeline update on `TicketSettings.ticketCount`, seeded with `$max` from the highest existing `count`.
 2. Resolves channel name from `namingConvention`.
-3. Builds permission overwrites:
+3. Builds permission overwrites. Discord only lets the bot grant permissions it has, so each list is filtered to what the bot has server-wide and in the category. A server that doesn't give ClashPerk Mention Everyone still gets tickets, just without that grant. The lists live in `ticket-handler.ts` (`TICKET_*_PERMISSIONS`), and edits on existing tickets (claim, `/ticket add`, restoring staff access) go through `TicketHandler.grantable(channel, permissions)` the same way:
    - `@everyone` — deny `ViewChannel`
-   - **Bot** — allow `ViewChannel, SendMessages, AttachFiles, EmbedLinks, ReadMessageHistory, ManageMessages, ManageChannels, CreatePrivateThreads, SendMessagesInThreads`
+   - **Bot** — allow `TICKET_BOT_PERMISSIONS`: `ViewChannel, SendMessages, AttachFiles, EmbedLinks, ReadMessageHistory, ManageMessages, ManageChannels, CreatePrivateThreads, SendMessagesInThreads, MentionEveryone`
    - **Creator** — allow `ViewChannel, SendMessages, AttachFiles, EmbedLinks, ReadMessageHistory`
    - **Ping roles** — allow `ViewChannel, SendMessages, AttachFiles, EmbedLinks, ReadMessageHistory, ManageMessages, ManageChannels`
    - **View-only roles** — allow `ViewChannel, SendMessages, ReadMessageHistory`
@@ -462,7 +466,7 @@ A: Answer text                           ← only if questions were answered
 | `/ticket info`   | Shows a **panel's** config, ticket counts and setup warnings                     |
 | `/ticket add`    | Add a Discord member to the ticket channel                                       |
 
-The slash command is `ticket` with subcommands. It's in `HIDDEN_COMMANDS`, so it's only deployed to the beta guilds.
+The slash command is `ticket` with subcommands. It's registered for every server (#554). Beta is a label in the dashboard, not a gate.
 
 ### Shared lifecycle (`TicketHandler`)
 
@@ -532,7 +536,7 @@ Three optional log channels per panel, configured in the **Logging** dashboard s
 
 ## Indexes
 
-Created in `src/struct/database.ts`: `Tickets` on `channelId`, `{guildId, count}`, `{guildId, creatorId, panelId, buttonId, status}` and `{status, autoSleepAt}`. `TicketSettings` on `guildId`.
+Created in `src/struct/database.ts`: `Tickets` on `channelId`, `{guildId, count}`, `{guildId, creatorId, panelId, buttonId, status}` and `{status, autoSleepAt}`. `TicketSettings` on `guildId`. The API creates `TicketPanelPosts` on `{status, createdAt}` for the sweep.
 
 ---
 

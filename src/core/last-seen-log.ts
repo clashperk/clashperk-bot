@@ -105,8 +105,8 @@ export class LastSeenLog extends RootLog {
     const clan = await this.client.redis.getClan(cache.tag);
     if (!clan) return null;
 
-    const embed = await lastSeenEmbedMaker(clan, { color: cache.color, scoreView: false });
-    return embed;
+    // A failed read skips this clan until the next refresh instead of ending the refresh.
+    return lastSeenEmbedMaker(clan, { color: cache.color, scoreView: false }).catch(() => null);
   }
 
   private async _refresh() {

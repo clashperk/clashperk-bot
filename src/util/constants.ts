@@ -51,6 +51,10 @@ export const PATREON_LINK = 'https://www.patreon.com/clashperk';
 
 export const SUPPORT_SERVER_LINK = 'https://discord.gg/ppuppun';
 
+export const X_LINK = 'https://x.com/clashperk';
+
+export const REDDIT_LINK = 'https://www.reddit.com/r/clashperk/';
+
 export const SUPPORT_SERVER_ID = '509784317598105619';
 
 export const CLAN_GAMES_STARTING_DATE = 22;
@@ -151,6 +155,7 @@ export const enum Collections {
   BOT_INTERACTIONS = 'BotInteractions',
 
   TICKET_PANELS = 'TicketPanels',
+  TICKET_PANEL_POSTS = 'TicketPanelPosts',
   TICKETS = 'Tickets',
   TICKET_SETTINGS = 'TicketSettings'
 }

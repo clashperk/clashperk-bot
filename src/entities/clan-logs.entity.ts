@@ -13,6 +13,7 @@ export interface ClanLogsEntity {
   messageId: string | null;
   color: number | null;
   metadata: Record<string, any>;
+  failed?: number;
   lastPostedAt: Date;
   updatedAt: Date;
   createdAt: Date;
