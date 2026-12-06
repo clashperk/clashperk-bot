@@ -233,48 +233,16 @@ export class Enqueuer {
       .collection(Collections.CLAN_STORES)
       .updateMany({ guild: data.guild, tag: data.tag }, { $set: { lastExecution: new Date() } });
 
-    const [result] = await this.client.db
+    const active = await this.client.db
       .collection(Collections.CLAN_STORES)
-      .aggregate<{ tag: string; lastRan?: string; uniqueId: number }>([
-        {
-          $match: {
-            tag: data.tag,
-            paused: false
-          }
-        },
-        {
-          $group: {
-            _id: '$tag',
-            uniqueId: {
-              $max: '$uniqueId'
-            },
-            lastRan: {
-              $max: '$lastRan'
-            }
-          }
-        },
-        {
-          $set: {
-            tag: '$_id'
-          }
-        },
-        {
-          $unset: '_id'
-        }
-      ])
-      .toArray();
+      .findOne({ tag: data.tag, paused: false }, { projection: { _id: 1 } });
 
     await this.addLog(data.guild);
 
-    if (result) {
-      const clan = {
-        tag: result.tag,
-        lastRan: result.lastRan,
-        uniqueId: result.uniqueId
-      };
-
+    // The worker and radar read only the tag.
+    if (active) {
       await this._loadClans(data.tag);
-      await this.client.redis.publisher.publish('clan_added', JSON.stringify(clan));
+      await this.client.redis.publisher.publish('clan_added', JSON.stringify({ tag: data.tag }));
     } else {
       this.cached.delete(data.tag);
     }
