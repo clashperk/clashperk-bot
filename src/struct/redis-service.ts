@@ -19,6 +19,8 @@ export class RedisService {
 
   public subscriber = this.connection.duplicate();
   public publisher = this.connection.duplicate();
+  // XREAD blocks on the server, so it gets its own connection and a timeout above its block time.
+  public changeEvents = this.connection.duplicate({ commandOptions: { timeout: 10_000 } });
 
   // Every client needs a listener: an 'error' event without one crashes the cluster.
   public constructor(private readonly client: Client) {
@@ -29,12 +31,16 @@ export class RedisService {
     this.publisher.on('error', (error) =>
       this.client.logger.error(error, { label: 'REDIS_PUBLISHER' })
     );
+    this.changeEvents.on('error', (error) =>
+      this.client.logger.error(error, { label: 'REDIS_CHANGE_EVENTS' })
+    );
   }
 
   public async connect() {
     await this.connection.connect();
     await this.subscriber.connect();
     await this.publisher.connect();
+    await this.changeEvents.connect();
     return this;
   }
 
