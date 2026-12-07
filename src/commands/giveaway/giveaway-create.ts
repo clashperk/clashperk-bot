@@ -33,7 +33,8 @@ import {
   GiveawayView,
   MAX_ANNOUNCEMENT,
   MAX_DESCRIPTION,
-  MAX_TITLE
+  MAX_TITLE,
+  pingWarning
 } from '../../util/giveaways.js';
 
 const MAX_DURATION = 60 * 24 * 60 * 60 * 1000;
@@ -137,6 +138,7 @@ export default class GiveawayCreateCommand extends Command {
 
     const preview = (notice?: string) => {
       const current = view();
+      const warning = pingWarning(current.announcement, channel);
       const header =
         notice ?? `**Ready to post in ${channel.toString()}.** ${eligibilitySummary(current)}`;
       const components: (
@@ -148,6 +150,7 @@ export default class GiveawayCreateCommand extends Command {
         new TextDisplayBuilder().setContent(
           [
             header,
+            ...(warning ? [warning] : []),
             ...(dashboardLink
               ? [
                   `This server has ${clans.length} clans. The menu lists the first ${MENU_CLANS}. To pick others, create the giveaway on the dashboard.`
