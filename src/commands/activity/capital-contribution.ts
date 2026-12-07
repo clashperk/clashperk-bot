@@ -100,7 +100,7 @@ export default class CapitalContributionCommand extends Command {
         new ButtonBuilder()
           .setStyle(ButtonStyle.Link)
           .setLabel('View Contribution Logs')
-          .setURL(dashboardUrl(`/web/clans/${encodeURIComponent(clan.tag)}/capital-contribution`))
+          .setURL(dashboardUrl(`/clans/${encodeURIComponent(clan.tag)}/capital/contributions`))
       );
 
     const embed = this.getCapitalContributionsEmbed({
