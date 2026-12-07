@@ -44,7 +44,6 @@ import {
 import { EMOJIS, HOME_BASE_LEAGUES, TOWN_HALLS } from '../../util/emojis.js';
 import {
   dashboardLink,
-  dashboardUrl,
   formatLeague,
   getMenuFromMessage,
   padStart,
@@ -114,11 +113,7 @@ export default class LegendDaysCommand extends Command {
         new ButtonBuilder()
           .setLabel('View season')
           .setStyle(ButtonStyle.Link)
-          .setURL(
-            dashboardUrl(
-              `/web/players/${encodeURIComponent(data.tag)}/legends?utm_source=discord&utm_campaign=legend-days`
-            )
-          )
+          .setURL(dashboardLink(`/players/${encodeURIComponent(data.tag)}/legends`, 'legend-days'))
       );
 
     if (!data.leagueTier || data.leagueTier.id !== LEGEND_LEAGUE_ID) {

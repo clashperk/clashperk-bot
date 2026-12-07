@@ -83,7 +83,7 @@ export default class ClanCommand extends Command {
           .setLabel('Clan Badge')
           .setStyle(ButtonStyle.Link)
           .setURL(clan.badgeUrls.large),
-        dashboardButton(`/web/clans/${encodeURIComponent(clan.tag)}`, 'clan', 'View on web')
+        dashboardButton(`/clans/${encodeURIComponent(clan.tag)}`, 'clan', 'View on web')
       );
 
     const menu = new StringSelectMenuBuilder()
