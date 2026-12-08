@@ -36,6 +36,8 @@ const UNIT_EMOJIS: Record<string, string> = {
 };
 const COLORS = { gain: 0x23a55a, loss: 0xda373c, none: 0x80848e };
 const MAX_DAY_BATTLES = 8;
+// radar's battle-logs appends each Legend League battle of a clan with this log here, once.
+const STREAM_KEY = 'legend-hits';
 
 export class LegendHitLog extends RootLog {
   declare public cached: Collection<string, Cache>;
@@ -116,6 +118,11 @@ export class LegendHitLog extends RootLog {
   }
 
   public async init() {
+    this.client.changeStreams.onStream(STREAM_KEY, ({ hit }) => {
+      const data = JSON.parse(hit) as LegendHit;
+      return this.exec(data.clan.tag, data);
+    });
+
     const guildIds = this.client.guilds.cache.map((guild) => guild.id);
     for await (const data of this.collection.find({
       guildId: { $in: guildIds },
@@ -165,8 +172,7 @@ const armyLine = (code: string) => {
   return [...heroes, ...units].join(' ') || null;
 };
 
-interface LegendHit {
-  tag: string;
+type LegendHit = {
   player: { tag: string; name: string };
   clan: { tag: string; name: string };
   opponent: { tag: string; name: string; townHallLevel: number };
@@ -177,7 +183,7 @@ interface LegendHit {
   armyShareCode: string;
   endedAt: string;
   day: { date: string; net: number; attacks: number; defenses: number };
-}
+};
 
 interface Cache {
   _id: ObjectId;

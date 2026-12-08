@@ -109,9 +109,6 @@ export class Enqueuer {
           case Flags.CAPITAL_LOG:
             await this.clanLog.exec(data.tag, data);
             break;
-          case Flags.LEGEND_HIT_LOG:
-            await this.legendHitLog.exec(data.tag, data);
-            break;
           default:
             break;
         }
