@@ -19,7 +19,7 @@ type StreamBatches = {
 }[];
 
 /**
- * Reads the Redis Streams other services append to (change-relay's `db-changes`, radar's `legend-hits`)
+ * Reads the Redis Streams other services append to (change-relay's `db-changes`, radar's `legend-battles`)
  * on one blocking connection, and routes each entry to its handler.
  */
 export class ChangeStreamHub {
