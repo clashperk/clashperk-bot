@@ -260,8 +260,7 @@ export const enum Flags {
   JOIN_LEAVE_LOG = 1 << 11,
   CAPITAL_LOG = 1 << 12,
   CLAN_EVENT_LOG = 1 << 13,
-  DONATION_LOG_V2 = 1 << 14,
-  LEGEND_HIT_LOG = 1 << 15
+  DONATION_LOG_V2 = 1 << 14
 }
 
 export const enum WarType {

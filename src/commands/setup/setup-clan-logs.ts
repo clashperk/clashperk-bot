@@ -52,8 +52,8 @@ const logGroups: { name: string; logs: LogMap }[] = [
         description: 'Self-updating every 30 minutes'
       },
       [ClanLogType.LEGEND_ATTACKS_DAILY_SUMMARY_LOG]: {},
-      [ClanLogType.LEGEND_HITS_LOG]: {
-        label: 'Legend Hits Log (NEW)',
+      [ClanLogType.LEGEND_BATTLES_LOG]: {
+        label: 'Legend Battles Log (NEW)',
         description: 'Each Legend League attack and defense, a few minutes after it'
       }
     }
