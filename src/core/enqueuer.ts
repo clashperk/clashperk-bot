@@ -15,7 +15,7 @@ import { DonationLog } from './donation-log.js';
 import { FlagAlertLog } from './flag-alert-log.js';
 import { LastSeenLog } from './last-seen-log.js';
 import { RankedBattleLog } from './ranked-battle-log.js';
-import { LegendHitLog } from './legend-hit-log.js';
+import { LegendBattlesLog } from './legend-battles-log.js';
 import { LegendLog } from './legend-log.js';
 import { MaintenanceLog } from './maintenance-log.js';
 
@@ -41,7 +41,7 @@ export class Enqueuer {
   private donationLog = new DonationLog(this);
   private lastSeenLog = new LastSeenLog(this);
   private legendLog = new LegendLog(this);
-  private legendHitLog = new LegendHitLog(this);
+  private legendBattlesLog = new LegendBattlesLog(this);
   private rankedBattleLog = new RankedBattleLog(this);
 
   public constructor(public readonly client: Client) {
@@ -167,7 +167,7 @@ export class Enqueuer {
     await this.rankedBattleLog.init();
     await this.clanLog.init();
     await this.legendLog.init();
-    await this.legendHitLog.init();
+    await this.legendBattlesLog.init();
 
     await this.autoBoardLog.init();
     await this.flagAlertLog.init();
@@ -287,7 +287,7 @@ export class Enqueuer {
     this.donationLog.delete(logId);
     this.lastSeenLog.delete(logId);
     this.legendLog.delete(logId);
-    this.legendHitLog.delete(logId);
+    this.legendBattlesLog.delete(logId);
     this.rankedBattleLog.delete(logId);
   }
 
@@ -301,7 +301,7 @@ export class Enqueuer {
       this.donationLog.add(guildId),
       this.lastSeenLog.add(guildId),
       this.legendLog.add(guildId),
-      this.legendHitLog.add(guildId),
+      this.legendBattlesLog.add(guildId),
       this.rankedBattleLog.add(guildId)
     ]);
   }
@@ -326,7 +326,7 @@ export class Enqueuer {
     this.donationLog.cached.clear();
     this.lastSeenLog.cached.clear();
     this.legendLog.cached.clear();
-    this.legendHitLog.cached.clear();
+    this.legendBattlesLog.cached.clear();
     this.rankedBattleLog.cached.clear();
 
     await this.client.redis.subscriber.unsubscribe(REDIS_PUB_SUB_CHANNEL);
