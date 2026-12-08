@@ -262,3 +262,41 @@ export const createTripleRateCard = async (data: LegendTripleRatesDto) => {
     attachmentKey: 'attachment://legend-triple-rate.jpeg' as const
   };
 };
+
+export interface BattleCardUnit {
+  name: string;
+  count: number;
+  type: 'troop' | 'super' | 'siege' | 'squad' | 'spell';
+}
+
+/** What image-service's `POST /legends/battle-card` draws: one Legend League attack or defense. */
+export interface LegendBattleCardPayload {
+  player: { name: string; tag: string; leagueIconURL: string | null };
+  clan: { name: string; tag: string } | null;
+  day: { net: number; attacks: number; defenses: number };
+  battle: { attack: boolean; stars: number; destruction: number; trophyChange: number };
+  opponent: {
+    name: string;
+    tag: string;
+    townHall: number;
+    clanName: string | null;
+    clanBadgeURL: string | null;
+  };
+  army: {
+    heroes: { name: string; equipment: string[]; pet: string | null }[];
+    troops: BattleCardUnit[];
+    spells: BattleCardUnit[];
+    clanCastle: BattleCardUnit[];
+  };
+}
+
+export const createLegendBattleCard = async (payload: LegendBattleCardPayload) => {
+  const res = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL!}/legends/battle-card`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(15_000)
+  });
+  if (!res.ok) throw new Error(`Battle card failed with ${res.status}`);
+  return Buffer.from(await res.arrayBuffer());
+};

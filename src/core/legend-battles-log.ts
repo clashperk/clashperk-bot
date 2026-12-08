@@ -1,46 +1,59 @@
 import { Collections } from '@app/constants';
 import { ClanLogsEntity, ClanLogType } from '@app/entities';
-import { parseArmyLink } from 'clashofclans.js';
+import { APIPlayer, ArmyLinkUnit, parseArmyLink } from 'clashofclans.js';
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   Collection,
-  EmbedBuilder,
-  escapeMarkdown,
+  MediaGalleryBuilder,
+  MessageFlags,
   PermissionsString,
   WebhookClient
 } from 'discord.js';
 import { ObjectId, WithId } from 'mongodb';
 import {
+  BattleCardUnit,
+  createLegendBattleCard,
+  LegendBattleCardPayload
+} from '../struct/image-helper.js';
+import {
   DARK_ELIXIR_TROOPS,
   DARK_SPELLS,
   ELIXIR_SPELLS,
   ELIXIR_TROOPS,
-  EMOJIS,
-  HOME_HEROES,
   SIEGE_MACHINES,
-  SUPER_TROOPS,
-  TOWN_HALLS
+  SQUADS,
+  SUPER_TROOPS
 } from '../util/emojis.js';
 import { Enqueuer } from './enqueuer.js';
 import { RootLog } from './root-log.js';
 
-const UNIT_EMOJIS: Record<string, string> = {
-  ...ELIXIR_TROOPS,
-  ...DARK_ELIXIR_TROOPS,
-  ...SUPER_TROOPS,
-  ...SIEGE_MACHINES,
-  ...ELIXIR_SPELLS,
-  ...DARK_SPELLS
-};
-const COLORS = { gain: 0x23a55a, loss: 0xda373c, none: 0x80848e };
-const MAX_DAY_BATTLES = 8;
 // radar's battle-logs appends each Legend League battle of a clan with this log here, once.
 const STREAM_KEY = 'legend-battles';
+// Back-to-back battles of a clan within this window go out as one message.
+const GROUP_MS = 60_000;
+// A battle takes an image and 5 components: up to 7 fit Discord's 10 images and 40 components.
+const MAX_GROUP = 7;
+// The game's order, which the bot's emoji maps follow: elixir, dark, super, siege, squads, then spells.
+const GAME_ORDER = new Map(
+  [
+    ELIXIR_TROOPS,
+    DARK_ELIXIR_TROOPS,
+    SUPER_TROOPS,
+    SIEGE_MACHINES,
+    SQUADS,
+    ELIXIR_SPELLS,
+    DARK_SPELLS
+  ]
+    .flatMap((map) => Object.keys(map))
+    .map((name, i) => [name, i])
+);
 
 export class LegendBattlesLog extends RootLog {
   declare public cached: Collection<string, Cache>;
+  private readonly pending = new Map<string, { battles: LegendBattle[]; timer: NodeJS.Timeout }>();
 
   public constructor(private enqueuer: Enqueuer) {
     super(enqueuer.client);
@@ -48,18 +61,23 @@ export class LegendBattlesLog extends RootLog {
   }
 
   public override get permissions(): PermissionsString[] {
-    return ['SendMessages', 'EmbedLinks', 'UseExternalEmojis', 'ViewChannel'];
+    return ['SendMessages', 'AttachFiles', 'ViewChannel'];
   }
 
   public override get collection() {
     return this.client.db.collection<ClanLogsEntity>(Collections.CLAN_LOGS);
   }
 
-  public override async handleMessage(cache: Cache, webhook: WebhookClient, battle: LegendBattle) {
+  public override async handleMessage(cache: Cache, webhook: WebhookClient, { cards }: Feed) {
     try {
       await this.sendMessage(cache, webhook, {
-        embeds: [this.embed(battle)],
-        components: [this.buttons(battle)],
+        flags: MessageFlags.IsComponentsV2,
+        withComponents: true,
+        components: cards.flatMap(({ name, battle }, i) => [
+          new MediaGalleryBuilder().addItems((item) => item.setURL(`attachment://${name}`)),
+          buttons(battle, i)
+        ]),
+        files: cards.map(({ name, file }) => new AttachmentBuilder(file, { name })),
         threadId: cache.threadId
       });
     } catch (error) {
@@ -69,62 +87,59 @@ export class LegendBattlesLog extends RootLog {
     }
   }
 
-  private embed(battle: LegendBattle) {
-    const stars = EMOJIS.STAR.repeat(battle.stars) + EMOJIS.EMPTY_STAR.repeat(3 - battle.stars);
-    const change = battle.trophyChange > 0 ? `+${battle.trophyChange}` : `${battle.trophyChange}`;
-    const opponent = `[${escapeMarkdown(battle.opponent.name)} (${battle.opponent.tag})](${this.client.coc.getPlayerURL(battle.opponent.tag)})`;
-    const army = armyLine(battle.armyShareCode);
+  /** Holds a clan's battles for GROUP_MS, so a burst goes out as one message. */
+  private queue(battle: LegendBattle) {
+    const clanTag = battle.clan.tag;
+    if (!this.cached.some((cache) => cache.tag === clanTag)) return;
 
-    const lines = [
-      `${stars} ${battle.destruction}% · **${change}**`,
-      `Today ${signed(battle.day.net)} · ${battle.day.attacks} of ${MAX_DAY_BATTLES} attacks, ${battle.day.defenses} of ${MAX_DAY_BATTLES} defenses`,
-      `${battle.attack ? 'Opponent' : 'Attacker'} ${TOWN_HALLS[battle.opponent.townHallLevel] ?? ''} ${opponent}`
-    ];
-    if (army) lines.push(`${battle.attack ? 'Army' : 'Their army'} ${army}`);
-
-    return new EmbedBuilder()
-      .setColor(
-        battle.trophyChange > 0 ? COLORS.gain : battle.trophyChange < 0 ? COLORS.loss : COLORS.none
-      )
-      .setTitle(
-        `${battle.attack ? 'Attack' : 'Defense'} · ${escapeMarkdown(battle.player.name)} (${battle.player.tag})`
-      )
-      .setURL(this.client.coc.getPlayerURL(battle.player.tag))
-      .setDescription(lines.join('\n'))
-      .setFooter({ text: battle.clan.name })
-      .setTimestamp(new Date(battle.endedAt));
+    const group = this.pending.get(clanTag);
+    if (!group) {
+      const timer = setTimeout(() => this.flush(clanTag), GROUP_MS).unref();
+      this.pending.set(clanTag, { battles: [battle], timer });
+      return;
+    }
+    group.battles.push(battle);
+    if (group.battles.length >= MAX_GROUP) return this.flush(clanTag);
   }
 
-  private buttons(battle: LegendBattle) {
-    const [attacker, defender] = battle.attack
-      ? [battle.player.tag, battle.opponent.tag]
-      : [battle.opponent.tag, battle.player.tag];
-    const side = (label: string, style: ButtonStyle, tag: string) =>
-      new ButtonBuilder()
-        .setLabel(label)
-        .setStyle(style)
-        .setCustomId(JSON.stringify({ cmd: 'legend-days', tag, ephemeral: true }));
+  private async flush(clanTag: string) {
+    const group = this.pending.get(clanTag);
+    if (!group) return;
+    this.pending.delete(clanTag);
+    clearTimeout(group.timer);
 
-    const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      side('Attacker', ButtonStyle.Success, attacker),
-      side('Defender', ButtonStyle.Danger, defender)
-    );
-    if (battle.armyShareCode) {
-      row.addComponents(
-        new ButtonBuilder()
-          .setLabel('Army')
-          .setStyle(ButtonStyle.Link)
-          .setURL(armyUrl(battle.armyShareCode))
-      );
+    // Rendered once, then sent to every channel that logs this clan.
+    const battles = group.battles.sort((a, b) => a.endedAt.localeCompare(b.endedAt));
+    const rendered = await Promise.all(battles.map((battle) => this.card(battle)));
+    const cards = rendered.filter((card) => card !== null);
+    if (cards.length) await this.exec(clanTag, { cards } satisfies Feed);
+  }
+
+  private async card(battle: LegendBattle): Promise<Card | null> {
+    try {
+      const [player, opponent] = await Promise.all([
+        this.profile(battle.player.tag),
+        this.profile(battle.opponent.tag)
+      ]);
+      const file = await createLegendBattleCard(cardPayload(battle, player, opponent));
+      return { battle, file, name: `legend-battle-${battle.battleHash.slice(0, 12)}.jpeg` };
+    } catch (error) {
+      this.client.logger.error(`${error.toString()} {${battle.player.tag}}`, {
+        label: LegendBattlesLog.name
+      });
+      return null;
     }
-    return row;
+  }
+
+  private async profile(tag: string) {
+    const { body, res } = await this.client.coc.getPlayer(tag);
+    return res.ok ? body : null;
   }
 
   public async init() {
-    this.client.changeStreams.onStream(STREAM_KEY, ({ battle }) => {
-      const data = JSON.parse(battle) as LegendBattle;
-      return this.exec(data.clan.tag, data);
-    });
+    this.client.changeStreams.onStream(STREAM_KEY, ({ battle }) =>
+      this.queue(JSON.parse(battle) as LegendBattle)
+    );
 
     const guildIds = this.client.guilds.cache.map((guild) => guild.id);
     for await (const data of this.collection.find({
@@ -158,22 +173,102 @@ export class LegendBattlesLog extends RootLog {
   }
 }
 
-const signed = (value: number) => (value > 0 ? `+${value}` : `${value}`);
+/** Attacker and Defender open that player's legend day, Army copies the attacker's army. */
+function buttons(battle: LegendBattle, index: number) {
+  const [attacker, defender] = battle.attack
+    ? [battle.player.tag, battle.opponent.tag]
+    : [battle.opponent.tag, battle.player.tag];
+  // `n` keeps the custom IDs unique when one message holds the same player twice.
+  const side = (label: string, style: ButtonStyle, tag: string) =>
+    new ButtonBuilder()
+      .setLabel(label)
+      .setStyle(style)
+      .setCustomId(JSON.stringify({ cmd: 'legend-days', tag, ephemeral: true, n: index }));
+
+  const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
+    side('Attacker', ButtonStyle.Success, attacker),
+    side('Defender', ButtonStyle.Danger, defender)
+  );
+  if (battle.armyShareCode) {
+    row.addComponents(
+      new ButtonBuilder()
+        .setLabel('Army')
+        .setStyle(ButtonStyle.Link)
+        .setURL(armyUrl(battle.armyShareCode))
+    );
+  }
+  return row;
+}
+
+function cardPayload(
+  battle: LegendBattle,
+  player: APIPlayer | null,
+  opponent: APIPlayer | null
+): LegendBattleCardPayload {
+  return {
+    player: {
+      name: battle.player.name,
+      tag: battle.player.tag,
+      leagueIconURL: player?.leagueTier?.iconUrls.small ?? null
+    },
+    clan: battle.clan,
+    day: battle.day,
+    battle: {
+      attack: battle.attack,
+      stars: battle.stars,
+      destruction: battle.destruction,
+      trophyChange: battle.trophyChange
+    },
+    opponent: {
+      name: battle.opponent.name,
+      tag: battle.opponent.tag,
+      townHall: battle.opponent.townHallLevel,
+      clanName: opponent?.clan?.name ?? null,
+      clanBadgeURL: opponent?.clan?.badgeUrls.small ?? null
+    },
+    army: cardArmy(battle.armyShareCode)
+  };
+}
+
+/** The army as the card draws it: each list in the game's order, each unit tagged for its tile colour. */
+function cardArmy(code: string): LegendBattleCardPayload['army'] {
+  const army = code ? parseArmyLink(armyUrl(code)) : null;
+  if (!army) return { heroes: [], troops: [], spells: [], clanCastle: [] };
+
+  const sorted = (units: ArmyLinkUnit[]) =>
+    [...units].sort(
+      (a, b) => (GAME_ORDER.get(a.unit.name) ?? 999) - (GAME_ORDER.get(b.unit.name) ?? 999)
+    );
+  const troops = (units: ArmyLinkUnit[]) => sorted(units).map((en) => unit(en, troopType(en)));
+  const spells = (units: ArmyLinkUnit[]) => sorted(units).map((en) => unit(en, 'spell'));
+
+  return {
+    heroes: army.heroes.map((en) => ({
+      name: en.unit.name,
+      equipment: en.equipment.map((eq) => eq.name),
+      pet: en.pet?.name ?? null
+    })),
+    troops: troops(army.troops),
+    spells: spells(army.spells),
+    clanCastle: [...troops(army.clanCastle.troops), ...spells(army.clanCastle.spells)]
+  };
+}
+
+const unit = (en: ArmyLinkUnit, type: BattleCardUnit['type']): BattleCardUnit => ({
+  name: en.unit.name,
+  count: en.count,
+  type
+});
+
+const troopType = (en: ArmyLinkUnit): BattleCardUnit['type'] => {
+  if (en.unit.superTroop) return 'super';
+  if (en.unit.subCategory === 'siege') return 'siege';
+  if (en.unit.subCategory === 'squad') return 'squad';
+  return 'troop';
+};
 
 const armyUrl = (code: string) =>
   `https://link.clashofclans.com/en?action=CopyArmy&army=${encodeURIComponent(code)}`;
-
-/** Heroes, then troops and spells as emoji with counts. Units without an emoji are left out. */
-const armyLine = (code: string) => {
-  const army = code ? parseArmyLink(armyUrl(code)) : null;
-  if (!army) return null;
-
-  const heroes = army.heroes.map((en) => HOME_HEROES[en.unit.name]).filter(Boolean);
-  const units = [...army.troops, ...army.spells]
-    .filter((en) => en.unit.name in UNIT_EMOJIS)
-    .map((en) => `${UNIT_EMOJIS[en.unit.name]}${en.count}`);
-  return [...heroes, ...units].join(' ') || null;
-};
 
 type LegendBattle = {
   player: { tag: string; name: string };
@@ -184,9 +279,18 @@ type LegendBattle = {
   destruction: number;
   trophyChange: number;
   armyShareCode: string;
+  battleHash: string;
   endedAt: string;
   day: { date: string; net: number; attacks: number; defenses: number };
 };
+
+interface Card {
+  battle: LegendBattle;
+  file: Buffer;
+  name: string;
+}
+
+type Feed = { cards: Card[] };
 
 interface Cache {
   _id: ObjectId;
