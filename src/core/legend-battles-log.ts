@@ -100,11 +100,15 @@ export class LegendBattlesLog extends RootLog {
       new ButtonBuilder()
         .setLabel(`${battle.player.name}'s day`.slice(0, 80))
         .setStyle(ButtonStyle.Primary)
-        .setCustomId(JSON.stringify({ cmd: 'legend-days', tag: battle.player.tag })),
+        .setCustomId(
+          JSON.stringify({ cmd: 'legend-days', tag: battle.player.tag, ephemeral: true })
+        ),
       new ButtonBuilder()
         .setLabel(battle.attack ? "Opponent's day" : "Attacker's day")
         .setStyle(ButtonStyle.Secondary)
-        .setCustomId(JSON.stringify({ cmd: 'legend-days', tag: battle.opponent.tag }))
+        .setCustomId(
+          JSON.stringify({ cmd: 'legend-days', tag: battle.opponent.tag, ephemeral: true })
+        )
     );
     if (battle.armyShareCode) {
       row.addComponents(
