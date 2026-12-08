@@ -86,5 +86,6 @@ export enum ClanLogType {
   CWL_MONTHLY_SUMMARY_LOG = 'cwl_monthly_summary_log',
 
   // LEGEND
-  LEGEND_ATTACKS_DAILY_SUMMARY_LOG = 'legend_attacks_daily_summary_log'
+  LEGEND_ATTACKS_DAILY_SUMMARY_LOG = 'legend_attacks_daily_summary_log',
+  LEGEND_HITS_LOG = 'legend_hits_log'
 }
