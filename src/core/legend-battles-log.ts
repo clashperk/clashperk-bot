@@ -115,7 +115,6 @@ export class LegendBattlesLog extends RootLog {
       row.addComponents(
         new ButtonBuilder()
           .setLabel('Army')
-          .setEmoji(ELIXIR_TROOPS.Barbarian)
           .setStyle(ButtonStyle.Link)
           .setURL(armyUrl(battle.armyShareCode))
       );
