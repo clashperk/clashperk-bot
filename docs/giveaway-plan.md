@@ -190,7 +190,8 @@ accent holds, top to bottom:
 A v2 message carries **no `content` and no `embeds`** — everything is components, and the two cannot
 be mixed. An `announcement` is a top-level `TextDisplayBuilder` above the container
 (`giveawayComponents`). Only the first post pings its roles and @everyone (`announcementPings`). Edits
-use `NO_PINGS`. The ended and cancelled messages keep the heading, a custom description, the
+use `NO_PINGS`. Discord drops a role ping when the role isn't mentionable and the bot lacks Mention
+Everyone in the channel, so the create preview warns about it (`pingWarning`). The ended and cancelled messages keep the heading, a custom description, the
 announcement and a banner kept by link, then add the result (Enter button disabled, winners listed).
 
 **Enter button** uses the persistent, restart-safe scheme (roster model): custom id

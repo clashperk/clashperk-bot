@@ -108,7 +108,7 @@ export default class ClanActivityCommand extends Command {
         new ButtonBuilder()
           .setStyle(ButtonStyle.Link)
           .setLabel('Open in Web')
-          .setURL(dashboardUrl(`/web/charts/${res.headers.get('x-chart-id')}`))
+          .setURL(dashboardUrl(`/charts/${res.headers.get('x-chart-id')}`))
       );
 
     const timeZoneCommand = this.client.commands.get('/timezone');

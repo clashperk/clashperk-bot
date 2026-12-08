@@ -4,6 +4,7 @@ import {
   ButtonStyle,
   ContainerBuilder,
   escapeMarkdown,
+  GuildTextBasedChannel,
   MediaGalleryBuilder,
   MediaGalleryItemBuilder,
   MessageMentionOptions,
@@ -174,6 +175,30 @@ export function announcementPings(announcement: string | null): MessageMentionOp
   const roles = [...new Set([...announcement.matchAll(/<@&(\d{17,20})>/g)].map((m) => m[1]))];
   const everyone = /@(everyone|here)\b/.test(announcement);
   return { parse: everyone ? ['everyone'] : [], roles };
+}
+
+/** Why the announcement's pings won't go out in this channel, or null when they will. */
+export function pingWarning(announcement: string | null, channel: GuildTextBasedChannel) {
+  const me = channel.guild.members.me;
+  if (!announcement || !me || channel.permissionsFor(me).has('MentionEveryone')) return null;
+
+  const { parse, roles = [] } = announcementPings(announcement);
+  const blocked = roles.filter((id) => {
+    const role = channel.guild.roles.cache.get(id);
+    return role && !role.mentionable;
+  });
+  const lines: string[] = [];
+  if (blocked.length) {
+    lines.push(
+      `⚠️ ${joinAnd(blocked.map((id) => `<@&${id}>`))} won't get a ping. Turn on **Allow anyone to @mention this role** in Server Settings → Roles.`
+    );
+  }
+  if (parse?.includes('everyone')) lines.push("⚠️ `@everyone` and `@here` won't get a ping.");
+  if (!lines.length) return null;
+  lines.push(
+    `-# Giving me **Mention @everyone, @here and All Roles** in ${channel.toString()} fixes every ping.`
+  );
+  return lines.join('\n');
 }
 
 /** The heading, the host's text and the banner, which every state of the message keeps. */
