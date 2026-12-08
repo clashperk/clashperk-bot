@@ -96,24 +96,24 @@ export class LegendBattlesLog extends RootLog {
   }
 
   private buttons(battle: LegendBattle) {
+    const [attacker, defender] = battle.attack
+      ? [battle.player.tag, battle.opponent.tag]
+      : [battle.opponent.tag, battle.player.tag];
+    // The clan member's own side is highlighted.
+    const side = (label: string, tag: string) =>
+      new ButtonBuilder()
+        .setLabel(label)
+        .setStyle(tag === battle.player.tag ? ButtonStyle.Primary : ButtonStyle.Secondary)
+        .setCustomId(JSON.stringify({ cmd: 'legend-days', tag, ephemeral: true }));
+
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      new ButtonBuilder()
-        .setLabel(`${battle.player.name}'s day`.slice(0, 80))
-        .setStyle(ButtonStyle.Primary)
-        .setCustomId(
-          JSON.stringify({ cmd: 'legend-days', tag: battle.player.tag, ephemeral: true })
-        ),
-      new ButtonBuilder()
-        .setLabel(battle.attack ? "Opponent's day" : "Attacker's day")
-        .setStyle(ButtonStyle.Secondary)
-        .setCustomId(
-          JSON.stringify({ cmd: 'legend-days', tag: battle.opponent.tag, ephemeral: true })
-        )
+      side("Attacker's battles", attacker),
+      side("Defender's battles", defender)
     );
     if (battle.armyShareCode) {
       row.addComponents(
         new ButtonBuilder()
-          .setLabel(battle.attack ? 'Copy army' : 'Copy their army')
+          .setLabel('Copy army')
           .setStyle(ButtonStyle.Link)
           .setURL(armyUrl(battle.armyShareCode))
       );
