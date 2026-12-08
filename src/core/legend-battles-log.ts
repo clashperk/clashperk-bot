@@ -99,17 +99,15 @@ export class LegendBattlesLog extends RootLog {
     const [attacker, defender] = battle.attack
       ? [battle.player.tag, battle.opponent.tag]
       : [battle.opponent.tag, battle.player.tag];
-    // The clan member's own side is highlighted.
-    const side = (label: string, emoji: string, tag: string) =>
+    const side = (label: string, style: ButtonStyle, tag: string) =>
       new ButtonBuilder()
         .setLabel(label)
-        .setEmoji(emoji)
-        .setStyle(tag === battle.player.tag ? ButtonStyle.Primary : ButtonStyle.Secondary)
+        .setStyle(style)
         .setCustomId(JSON.stringify({ cmd: 'legend-days', tag, ephemeral: true }));
 
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      side('Attacker', EMOJIS.SWORD, attacker),
-      side('Defender', EMOJIS.SHIELD, defender)
+      side('Attacker', ButtonStyle.Success, attacker),
+      side('Defender', ButtonStyle.Danger, defender)
     );
     if (battle.armyShareCode) {
       row.addComponents(
