@@ -100,20 +100,22 @@ export class LegendBattlesLog extends RootLog {
       ? [battle.player.tag, battle.opponent.tag]
       : [battle.opponent.tag, battle.player.tag];
     // The clan member's own side is highlighted.
-    const side = (label: string, tag: string) =>
+    const side = (label: string, emoji: string, tag: string) =>
       new ButtonBuilder()
         .setLabel(label)
+        .setEmoji(emoji)
         .setStyle(tag === battle.player.tag ? ButtonStyle.Primary : ButtonStyle.Secondary)
         .setCustomId(JSON.stringify({ cmd: 'legend-days', tag, ephemeral: true }));
 
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
-      side("Attacker's battles", attacker),
-      side("Defender's battles", defender)
+      side('Attacker', EMOJIS.SWORD, attacker),
+      side('Defender', EMOJIS.SHIELD, defender)
     );
     if (battle.armyShareCode) {
       row.addComponents(
         new ButtonBuilder()
-          .setLabel('Copy army')
+          .setLabel('Army')
+          .setEmoji(ELIXIR_TROOPS.Barbarian)
           .setStyle(ButtonStyle.Link)
           .setURL(armyUrl(battle.armyShareCode))
       );
