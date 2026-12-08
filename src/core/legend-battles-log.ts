@@ -37,6 +37,9 @@ const STREAM_KEY = 'legend-battles';
 const GROUP_MS = 60_000;
 // A battle takes an image and 5 components: up to 7 fit Discord's 10 images and 40 components.
 const MAX_GROUP = 7;
+// Discord rejects a message whose components pass about 10.7k characters of JSON (tested 2026-12-08).
+// Card URLs are 1.1–1.5k each, so a big group goes out as more than one message.
+const MAX_COMPONENTS_JSON = 9_500;
 // The game's order, which the bot's emoji maps follow: elixir, dark, super, siege, squads, then spells.
 const GAME_ORDER = new Map(
   [
@@ -70,25 +73,22 @@ export class LegendBattlesLog extends RootLog {
   }
 
   public override async handleMessage(cache: Cache, webhook: WebhookClient, { cards }: Feed) {
-    try {
-      await this.sendMessage(cache, webhook, {
-        flags: MessageFlags.IsComponentsV2,
-        withComponents: true,
-        components: cards.flatMap((card, i) => [
-          new MediaGalleryBuilder().addItems((item) =>
-            item.setURL('url' in card ? card.url : `attachment://${card.name}`)
+    for (const part of messageParts(cards)) {
+      try {
+        await this.sendMessage(cache, webhook, {
+          flags: MessageFlags.IsComponentsV2,
+          withComponents: true,
+          components: part.flatMap(({ components }) => components),
+          files: part.flatMap(({ card }) =>
+            'file' in card ? [new AttachmentBuilder(card.file, { name: card.name })] : []
           ),
-          buttons(card.battle, i)
-        ]),
-        files: cards.flatMap((card) =>
-          'file' in card ? [new AttachmentBuilder(card.file, { name: card.name })] : []
-        ),
-        threadId: cache.threadId
-      });
-    } catch (error) {
-      this.client.logger.error(`${error.toString()} {${cache._id.toString()}}`, {
-        label: LegendBattlesLog.name
-      });
+          threadId: cache.threadId
+        });
+      } catch (error) {
+        this.client.logger.error(`${error.toString()} {${cache._id.toString()}}`, {
+          label: LegendBattlesLog.name
+        });
+      }
     }
   }
 
@@ -180,6 +180,31 @@ export class LegendBattlesLog extends RootLog {
       webhook: data.webhook?.id ? new WebhookClient(data.webhook) : null
     });
   }
+}
+
+/** Splits a group into messages under Discord's size limit, keeping each card's image and buttons together. */
+function messageParts(cards: Card[]) {
+  const parts: {
+    card: Card;
+    components: [MediaGalleryBuilder, ActionRowBuilder<ButtonBuilder>];
+  }[][] = [];
+  let size = 0;
+  cards.forEach((card, i) => {
+    const components: [MediaGalleryBuilder, ActionRowBuilder<ButtonBuilder>] = [
+      new MediaGalleryBuilder().addItems((item) =>
+        item.setURL('url' in card ? card.url : `attachment://${card.name}`)
+      ),
+      buttons(card.battle, i)
+    ];
+    const cardSize = JSON.stringify(components.map((component) => component.toJSON())).length;
+    if (!parts.length || size + cardSize > MAX_COMPONENTS_JSON) {
+      parts.push([]);
+      size = 0;
+    }
+    parts.at(-1)!.push({ card, components });
+    size += cardSize;
+  });
+  return parts;
 }
 
 /** Attacker and Defender open that player's legend day, Army copies the attacker's army. */
