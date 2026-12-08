@@ -16,7 +16,8 @@ import { ObjectId, WithId } from 'mongodb';
 import {
   BattleCardUnit,
   createLegendBattleCard,
-  LegendBattleCardPayload
+  LegendBattleCardPayload,
+  legendBattleCardURL
 } from '../struct/image-helper.js';
 import {
   DARK_ELIXIR_TROOPS,
@@ -32,10 +33,6 @@ import { RootLog } from './root-log.js';
 
 // radar's battle-logs appends each Legend League battle of a clan with this log here, once.
 const STREAM_KEY = 'legend-battles';
-// Back-to-back battles of a clan within this window go out as one message.
-const GROUP_MS = 60_000;
-// A battle takes an image and 5 components: up to 7 fit Discord's 10 images and 40 components.
-const MAX_GROUP = 7;
 // The game's order, which the bot's emoji maps follow: elixir, dark, super, siege, squads, then spells.
 const GAME_ORDER = new Map(
   [
@@ -53,7 +50,6 @@ const GAME_ORDER = new Map(
 
 export class LegendBattlesLog extends RootLog {
   declare public cached: Collection<string, Cache>;
-  private readonly pending = new Map<string, { battles: LegendBattle[]; timer: NodeJS.Timeout }>();
 
   public constructor(private enqueuer: Enqueuer) {
     super(enqueuer.client);
@@ -68,16 +64,18 @@ export class LegendBattlesLog extends RootLog {
     return this.client.db.collection<ClanLogsEntity>(Collections.CLAN_LOGS);
   }
 
-  public override async handleMessage(cache: Cache, webhook: WebhookClient, { cards }: Feed) {
+  public override async handleMessage(cache: Cache, webhook: WebhookClient, { card }: Feed) {
     try {
       await this.sendMessage(cache, webhook, {
         flags: MessageFlags.IsComponentsV2,
         withComponents: true,
-        components: cards.flatMap(({ name, battle }, i) => [
-          new MediaGalleryBuilder().addItems((item) => item.setURL(`attachment://${name}`)),
-          buttons(battle, i)
-        ]),
-        files: cards.map(({ name, file }) => new AttachmentBuilder(file, { name })),
+        components: [
+          new MediaGalleryBuilder().addItems((item) =>
+            item.setURL('url' in card ? card.url : `attachment://${card.name}`)
+          ),
+          buttons(card.battle)
+        ],
+        files: 'file' in card ? [new AttachmentBuilder(card.file, { name: card.name })] : [],
         threadId: cache.threadId
       });
     } catch (error) {
@@ -87,32 +85,13 @@ export class LegendBattlesLog extends RootLog {
     }
   }
 
-  /** Holds a clan's battles for GROUP_MS, so a burst goes out as one message. */
-  private queue(battle: LegendBattle) {
+  /** One message per battle. The card is built once, then sent to every channel that logs this clan. */
+  private async post(battle: LegendBattle) {
     const clanTag = battle.clan.tag;
     if (!this.cached.some((cache) => cache.tag === clanTag)) return;
 
-    const group = this.pending.get(clanTag);
-    if (!group) {
-      const timer = setTimeout(() => this.flush(clanTag), GROUP_MS).unref();
-      this.pending.set(clanTag, { battles: [battle], timer });
-      return;
-    }
-    group.battles.push(battle);
-    if (group.battles.length >= MAX_GROUP) return this.flush(clanTag);
-  }
-
-  private async flush(clanTag: string) {
-    const group = this.pending.get(clanTag);
-    if (!group) return;
-    this.pending.delete(clanTag);
-    clearTimeout(group.timer);
-
-    // Rendered once, then sent to every channel that logs this clan.
-    const battles = group.battles.sort((a, b) => a.endedAt.localeCompare(b.endedAt));
-    const rendered = await Promise.all(battles.map((battle) => this.card(battle)));
-    const cards = rendered.filter((card) => card !== null);
-    if (cards.length) await this.exec(clanTag, { cards } satisfies Feed);
+    const card = await this.card(battle);
+    if (card) await this.exec(clanTag, { card } satisfies Feed);
   }
 
   private async card(battle: LegendBattle): Promise<Card | null> {
@@ -121,7 +100,11 @@ export class LegendBattlesLog extends RootLog {
         this.profile(battle.player.tag),
         this.profile(battle.opponent.tag)
       ]);
-      const file = await createLegendBattleCard(cardPayload(battle, player, opponent));
+      const payload = cardPayload(battle, player, opponent);
+      const url = legendBattleCardURL(payload);
+      if (url) return { battle, url };
+
+      const file = await createLegendBattleCard(payload);
       return { battle, file, name: `legend-battle-${battle.battleHash.slice(0, 12)}.jpeg` };
     } catch (error) {
       this.client.logger.error(`${error.toString()} {${battle.player.tag}}`, {
@@ -138,7 +121,7 @@ export class LegendBattlesLog extends RootLog {
 
   public async init() {
     this.client.changeStreams.onStream(STREAM_KEY, ({ battle }) =>
-      this.queue(JSON.parse(battle) as LegendBattle)
+      this.post(JSON.parse(battle) as LegendBattle)
     );
 
     const guildIds = this.client.guilds.cache.map((guild) => guild.id);
@@ -174,16 +157,15 @@ export class LegendBattlesLog extends RootLog {
 }
 
 /** Attacker and Defender open that player's legend day, Army copies the attacker's army. */
-function buttons(battle: LegendBattle, index: number) {
+function buttons(battle: LegendBattle) {
   const [attacker, defender] = battle.attack
     ? [battle.player.tag, battle.opponent.tag]
     : [battle.opponent.tag, battle.player.tag];
-  // `n` keeps the custom IDs unique when one message holds the same player twice.
   const side = (label: string, style: ButtonStyle, tag: string) =>
     new ButtonBuilder()
       .setLabel(label)
       .setStyle(style)
-      .setCustomId(JSON.stringify({ cmd: 'legend-days', tag, ephemeral: true, n: index }));
+      .setCustomId(JSON.stringify({ cmd: 'legend-days', tag, ephemeral: true }));
 
   const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
     side('Attacker', ButtonStyle.Success, attacker),
@@ -284,13 +266,11 @@ type LegendBattle = {
   day: { date: string; net: number; attacks: number; defenses: number };
 };
 
-interface Card {
-  battle: LegendBattle;
-  file: Buffer;
-  name: string;
-}
+/** A card Discord fetches from its URL, or an uploaded image when it can't have one. */
+type Card =
+  { battle: LegendBattle; url: string } | { battle: LegendBattle; file: Buffer; name: string };
 
-type Feed = { cards: Card[] };
+type Feed = { card: Card };
 
 interface Cache {
   _id: ObjectId;

@@ -1,10 +1,15 @@
 import { BattlesPerWeek, WAR_LEAGUE_MAP } from '@app/constants';
 import { APIPlayer } from 'clashofclans.js';
 import moment from 'moment';
+import { createHmac } from 'node:crypto';
+import { deflateRawSync } from 'node:zlib';
 import { LegendArmiesDto, LegendTripleRatesDto } from '../api/generated.js';
 import { CWLRankCard } from '../helper/cwl.helper.js';
 import type { Tournament } from '../helper/legends.helper.js';
 import { Util } from '../util/toolkit.js';
+
+// Discord rejects a media URL longer than this.
+const MAX_MEDIA_URL = 2048;
 
 function formatNumber(num: number) {
   return `${num > 0 ? '+' : ''}${num.toFixed(0)}`;
@@ -289,6 +294,20 @@ export interface LegendBattleCardPayload {
     clanCastle: BattleCardUnit[];
   };
 }
+
+/**
+ * A signed image-service URL that renders the card, so Discord fetches it and nothing is uploaded.
+ * Null without CARD_URL_SECRET, or when the URL would be too long for Discord.
+ */
+export const legendBattleCardURL = (payload: LegendBattleCardPayload) => {
+  const secret = process.env.CARD_URL_SECRET;
+  if (!secret) return null;
+
+  const signed = `v1.${deflateRawSync(JSON.stringify(payload), { level: 9 }).toString('base64url')}`;
+  const signature = createHmac('sha256', secret).update(signed).digest('base64url').slice(0, 22);
+  const url = `${process.env.IMAGE_GEN_API_BASE_URL!}/legends/battle-card/${signed}.${signature}.jpeg`;
+  return url.length <= MAX_MEDIA_URL ? url : null;
+};
 
 export const createLegendBattleCard = async (payload: LegendBattleCardPayload) => {
   const res = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL!}/legends/battle-card`, {

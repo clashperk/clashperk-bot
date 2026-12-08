@@ -192,6 +192,7 @@ src/
 | `POSTHOG_PERSONAL_API_KEY` | PostHog personal key |
 | `PATREON_API_KEY` | Patreon integration key |
 | `IMAGE_GEN_API_BASE_URL` | Image generation service URL |
+| `CARD_URL_SECRET` | Signs card image URLs, same value as image-service's. Without it, cards are uploaded |
 | `INTERNAL_API_BASE_URL` | Internal microservice base URL |
 | `INTERNAL_API_KEY` | Internal API auth key |
 | `DOCKER_SERVICE_API_BASE_URL` | Docker service API URL |
