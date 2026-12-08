@@ -1,13 +1,11 @@
 import { PlayerSeasonsEntity } from '@app/entities';
 import { APIClan, APILeagueTier, APIPlayer } from 'clashofclans.js';
 import {
-  ActionRow,
   ActionRowBuilder,
   ButtonBuilder,
   ButtonInteraction,
   ButtonStyle,
   ComponentType,
-  MessageActionRowComponent,
   StringSelectMenuBuilder
 } from 'discord.js';
 import { AnyBulkWriteOperation, ObjectId } from 'mongodb';
@@ -158,9 +156,9 @@ export const getMenuFromMessage = (
   selected: string,
   customId: string
 ) => {
-  const _components = interaction.message.components as ActionRow<MessageActionRowComponent>[];
-  const component = _components
-    .flatMap((row) => row.components)
+  // Components V2 messages also hold top-level galleries and text, which have no `components`.
+  const component = interaction.message.components
+    .flatMap((row) => (row.type === ComponentType.ActionRow ? row.components : []))
     .find((component) => component.type === ComponentType.StringSelect);
 
   if (component && component.type === ComponentType.StringSelect) {
