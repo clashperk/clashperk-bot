@@ -16,7 +16,8 @@ import { ObjectId, WithId } from 'mongodb';
 import {
   BattleCardUnit,
   createLegendBattleCard,
-  LegendBattleCardPayload
+  LegendBattleCardPayload,
+  legendBattleCardURL
 } from '../struct/image-helper.js';
 import {
   DARK_ELIXIR_TROOPS,
@@ -73,11 +74,15 @@ export class LegendBattlesLog extends RootLog {
       await this.sendMessage(cache, webhook, {
         flags: MessageFlags.IsComponentsV2,
         withComponents: true,
-        components: cards.flatMap(({ name, battle }, i) => [
-          new MediaGalleryBuilder().addItems((item) => item.setURL(`attachment://${name}`)),
-          buttons(battle, i)
+        components: cards.flatMap((card, i) => [
+          new MediaGalleryBuilder().addItems((item) =>
+            item.setURL('url' in card ? card.url : `attachment://${card.name}`)
+          ),
+          buttons(card.battle, i)
         ]),
-        files: cards.map(({ name, file }) => new AttachmentBuilder(file, { name })),
+        files: cards.flatMap((card) =>
+          'file' in card ? [new AttachmentBuilder(card.file, { name: card.name })] : []
+        ),
         threadId: cache.threadId
       });
     } catch (error) {
@@ -121,7 +126,11 @@ export class LegendBattlesLog extends RootLog {
         this.profile(battle.player.tag),
         this.profile(battle.opponent.tag)
       ]);
-      const file = await createLegendBattleCard(cardPayload(battle, player, opponent));
+      const payload = cardPayload(battle, player, opponent);
+      const url = legendBattleCardURL(payload);
+      if (url) return { battle, url };
+
+      const file = await createLegendBattleCard(payload);
       return { battle, file, name: `legend-battle-${battle.battleHash.slice(0, 12)}.jpeg` };
     } catch (error) {
       this.client.logger.error(`${error.toString()} {${battle.player.tag}}`, {
@@ -284,11 +293,9 @@ type LegendBattle = {
   day: { date: string; net: number; attacks: number; defenses: number };
 };
 
-interface Card {
-  battle: LegendBattle;
-  file: Buffer;
-  name: string;
-}
+/** A card Discord fetches from its URL, or an uploaded image when it can't have one. */
+type Card =
+  { battle: LegendBattle; url: string } | { battle: LegendBattle; file: Buffer; name: string };
 
 type Feed = { cards: Card[] };
 
