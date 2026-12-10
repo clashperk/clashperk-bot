@@ -275,7 +275,7 @@ const signedCardURL = (path: string, payload: object) => {
 
   const signed = `v1.${deflateRawSync(JSON.stringify(payload), { level: 9 }).toString('base64url')}`;
   const signature = createHmac('sha256', secret).update(signed).digest('base64url').slice(0, 22);
-  const url = `${process.env.IMAGE_GEN_API_BASE_URL!}/${path}/${signed}.${signature}.webp`;
+  const url = `${process.env.IMAGE_GEN_API_BASE_URL!}/${path}/${signed}.${signature}.jpeg`;
   return url.length <= MAX_MEDIA_URL ? url : null;
 };
 
