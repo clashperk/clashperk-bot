@@ -1,5 +1,5 @@
 import { Collections, Flags, INACTIVE_GUILD_DURATION } from '@app/constants';
-import { ClanLogsEntity, ClanStoresEntity, FlagAlertLogsEntity } from '@app/entities';
+import { ClanLogsEntity, ClanStoresEntity, FlagAlertLogsEntity, FlagsEntity } from '@app/entities';
 import { captureException } from '@sentry/node';
 import { Collection } from 'discord.js';
 import { errorStack } from '../util/logger.js';
@@ -13,6 +13,7 @@ import { ClanLog } from './clan-log.js';
 import { ClanWarLog } from './clan-war-log.js';
 import { DonationLog } from './donation-log.js';
 import { FlagAlertLog } from './flag-alert-log.js';
+import { NewFlagsLog } from './new-flags-log.js';
 import { LastSeenLog } from './last-seen-log.js';
 import { RankedBattleLog } from './ranked-battle-log.js';
 import { LegendBattlesLog } from './legend-battles-log.js';
@@ -28,6 +29,7 @@ export class Enqueuer {
   private queue = new Queue();
 
   public flagAlertLog = new FlagAlertLog(this);
+  private newFlagsLog = new NewFlagsLog(this);
   private watching = false;
 
   private autoBoardLog = new AutoBoardLog(this);
@@ -179,6 +181,14 @@ export class Enqueuer {
     this.watchClanLogs();
     this.watchClanStores();
     this.watchFlagAlertLogs();
+    this.watchNewFlags();
+  }
+
+  /** Every new flag, from the bot, the dashboard or an auto strike rule, for the new flags log. */
+  private watchNewFlags() {
+    this.client.changeStreams.on<FlagsEntity>(Collections.FLAGS, (change) => {
+      if (change.operationType === 'insert') this.newFlagsLog.queue(change.fullDocument);
+    });
   }
 
   /** Flag alert logs set up outside this bot (e.g. the web dashboard) reload like `/setup server-logs`. */

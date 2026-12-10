@@ -19,6 +19,7 @@ import { Client } from '../struct/client.js';
 import { HOME_BASE_LEAGUES, TOWN_HALLS } from '../util/emojis.js';
 import { Util } from '../util/toolkit.js';
 import { Enqueuer } from './enqueuer.js';
+import { flagSourceText } from '../helper/flags.helper.js';
 
 export class FlagAlertLog {
   public cached: Collection<string, Cache> = new Collection();
@@ -206,7 +207,7 @@ export class FlagAlertLog {
         '**Flag**',
         `${flag.reason as string}`,
         '',
-        `${user ? user.displayName : 'Unknown'} (${time(flag.createdAt, 'f')})`
+        `${flag.source ? flagSourceText(flag.source) : user ? user.displayName : 'Unknown'} (${time(flag.createdAt, 'f')})`
       ].join('\n')
     );
 

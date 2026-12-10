@@ -13,6 +13,7 @@ import {
 import { ObjectId } from 'mongodb';
 import { cluster } from 'radash';
 import { Args, Command } from '../../lib/handlers.js';
+import { FlagSource, flagSourceText } from '../../helper/flags.helper.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { dashboardButton, hexToNanoId } from '../../util/helper.js';
 
@@ -106,7 +107,7 @@ export default class FlagListCommand extends Command {
               : '\u200b',
           value: [
             `\u200e[${escapeMarkdown(flag.name)} (${flag.tag})](http://cprk.us/p/${flag.tag.replace('#', '')})`,
-            `Created ${time(flag.createdAt, 'R')}, by ${flag.username}${flag.expiresAt ? `` : ''}`,
+            `Created ${time(flag.createdAt, 'R')}, ${flag.source ? flagSourceText(flag.source) : `by ${flag.username}`}`,
             flag.expiresAt ? `Expires on ${time(flag.expiresAt, 'd')}\n${reason}` : `${reason}`
           ].join('\n')
         });
@@ -131,7 +132,13 @@ export default class FlagListCommand extends Command {
         count: number;
         flagImpact: number;
         createdAt: Date;
-        flags: { reason: string; userId: string; createdAt: Date; _id: ObjectId }[];
+        flags: {
+          reason: string;
+          userId: string;
+          createdAt: Date;
+          _id: ObjectId;
+          source?: FlagSource;
+        }[];
       }>([
         {
           $match: {
@@ -152,7 +159,8 @@ export default class FlagListCommand extends Command {
                 reason: '$reason',
                 userId: '$user',
                 flagType: '$flagType',
-                createdAt: '$createdAt'
+                createdAt: '$createdAt',
+                source: '$source'
               }
             },
             name: { $last: '$name' },
@@ -192,9 +200,10 @@ export default class FlagListCommand extends Command {
             `**Last ${5} Flags (${flag.count})**`,
             flag.flags
               .slice(0, 5)
-              .map(({ createdAt, reason, _id }) => {
+              .map(({ createdAt, reason, _id, source }) => {
                 const _reason = reason.slice(0, 100);
-                return `${time(createdAt, 'd')} - \`${hexToNanoId(_id)}\` - ${_reason}`;
+                const auto = source ? ` (${flagSourceText(source)})` : '';
+                return `${time(createdAt, 'd')} - \`${hexToNanoId(_id)}\` - ${_reason}${auto}`;
               })
               .join('\n')
           ].join('\n')
@@ -223,7 +232,13 @@ export default class FlagListCommand extends Command {
         count: number;
         flagImpact: number;
         createdAt: Date;
-        flags: { reason: string; userId: string; createdAt: Date; _id: ObjectId }[];
+        flags: {
+          reason: string;
+          userId: string;
+          createdAt: Date;
+          _id: ObjectId;
+          source?: FlagSource;
+        }[];
       }>([
         {
           $match: {
@@ -244,7 +259,8 @@ export default class FlagListCommand extends Command {
                 reason: '$reason',
                 userId: '$user',
                 flagType: '$flagType',
-                createdAt: '$createdAt'
+                createdAt: '$createdAt',
+                source: '$source'
               }
             },
             name: { $last: '$name' },
@@ -273,8 +289,8 @@ export default class FlagListCommand extends Command {
           `**Flags (Total ${flag.count})**`,
           flag.flags
             .map(
-              ({ createdAt, reason, _id }) =>
-                `${time(createdAt, 'd')} - \`${_id.toHexString().slice(-5).toUpperCase()}\` \n${reason}`
+              ({ createdAt, reason, _id, source }) =>
+                `${time(createdAt, 'd')} - \`${_id.toHexString().slice(-5).toUpperCase()}\` \n${reason}${source ? `\n${flagSourceText(source)}` : ''}`
             )
             .join('\n\n')
         ].join('\n')
