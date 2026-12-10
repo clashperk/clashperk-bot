@@ -278,7 +278,7 @@ export interface BattleCardUnit {
 export interface LegendBattleCardPayload {
   player: { name: string; tag: string; leagueIconURL: string | null };
   clan: { name: string; tag: string } | null;
-  day: { net: number; attacks: number; defenses: number };
+  day: { net: number; attacks: number; defenses: number; offense?: number; defense?: number };
   battle: { attack: boolean; stars: number; destruction: number; trophyChange: number };
   /** The trophies after the battle and the player's global rank there. */
   rank: { trophies: number; estimate: number } | null;
