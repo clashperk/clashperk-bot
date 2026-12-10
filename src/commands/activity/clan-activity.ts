@@ -10,6 +10,7 @@ import moment from 'moment';
 import { api, encode } from '../../api/axios.js';
 import { Command } from '../../lib/handlers.js';
 import Google from '../../struct/google.js';
+import { fetchCard } from '../../struct/image-helper.js';
 import { EMOJIS } from '../../util/emojis.js';
 
 export default class ClanActivityCommand extends Command {
@@ -69,24 +70,14 @@ export default class ClanActivityCommand extends Command {
 
     const unit = isHourly ? 'hour' : 'day';
     const hrStart = process.hrtime();
-    const res = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL!}/clans/activity`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        labels: dataLabel.map((d) => d.timestamp),
-        datasets,
-        offset: timezone.offset * 1000,
-        unit: isHourly ? 'hour' : 'day',
-        title: `Active Members Per ${this.titleCase(unit)} (${timezone.name})`
-      })
+    const card = await fetchCard('clans/activity', 'chart', {
+      labels: dataLabel.map((d) => d.timestamp),
+      datasets,
+      offset: timezone.offset * 1000,
+      unit: isHourly ? 'hour' : 'day',
+      title: `Active Members Per ${this.titleCase(unit)} (${timezone.name})`
     });
-    const arrayBuffer = await res.arrayBuffer();
-
-    const rawFile = new AttachmentBuilder(Buffer.from(arrayBuffer), {
-      name: 'chart.png'
-    });
+    const rawFile = new AttachmentBuilder(card.file, { name: card.name });
 
     const row = new ActionRowBuilder<ButtonBuilder>().addComponents(
       new ButtonBuilder()

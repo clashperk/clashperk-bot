@@ -11,6 +11,7 @@ import {
 } from 'discord.js';
 import moment from 'moment';
 import { ObjectId, WithId } from 'mongodb';
+import { fetchCard } from '../struct/image-helper.js';
 import { padStart } from '../util/helper.js';
 import { Season, Util } from '../util/toolkit.js';
 import { Enqueuer } from './enqueuer.js';
@@ -188,14 +189,11 @@ export class CapitalLog extends RootLog {
 
     const files: AttachmentBuilder[] = [];
 
-    files.push(
-      new AttachmentBuilder(
-        `${process.env.IMAGE_GEN_API_BASE_URL!}/capital/raid-medals-card?${query.toString()}`,
-        {
-          name: 'capital-raid-trophy-card.jpeg'
-        }
-      )
+    const medals = await fetchCard(
+      `capital/raid-medals-card?${query.toString()}`,
+      'capital-raid-weekend-card'
     );
+    files.push(new AttachmentBuilder(medals.file, { name: medals.name }));
 
     if (hasTrophyCard) {
       const { globalRank, countryRank } = await this.rankings(clan.tag);
@@ -218,14 +216,11 @@ export class CapitalLog extends RootLog {
         countryRank ? `Local Rank: ${countryRank.clans.rank} (${countryRank.country})` : ''
       );
 
-      files.push(
-        new AttachmentBuilder(
-          `${process.env.IMAGE_GEN_API_BASE_URL!}/capital/raid-trophies-card?${query.toString()}`,
-          {
-            name: 'capital-raid-trophy-card.jpeg'
-          }
-        )
+      const trophies = await fetchCard(
+        `capital/raid-trophies-card?${query.toString()}`,
+        'capital-raid-trophy-card'
       );
+      files.push(new AttachmentBuilder(trophies.file, { name: trophies.name }));
     }
     return { embed, files };
   }

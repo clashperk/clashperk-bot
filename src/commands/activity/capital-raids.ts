@@ -12,7 +12,7 @@ import {
 } from 'discord.js';
 import moment from 'moment';
 import { Args, Command } from '../../lib/handlers.js';
-import { raidPerformanceCardURL } from '../../struct/image-helper.js';
+import { fetchCard, raidPerformanceCardURL } from '../../struct/image-helper.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { padStart } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
@@ -87,15 +87,12 @@ export default class CapitalRaidsCommand extends Command {
         raidsCompleted: raidsCompleted.toString()
       });
 
+      const medals = await fetchCard(
+        `capital/raid-medals-card?${query.toString()}`,
+        'capital-raid-weekend-card'
+      );
       await interaction.followUp({
-        files: [
-          new AttachmentBuilder(
-            `${process.env.IMAGE_GEN_API_BASE_URL!}/capital/raid-medals-card?${query.toString()}`,
-            {
-              name: 'capital-raid-weekend-card.jpeg'
-            }
-          )
-        ]
+        files: [new AttachmentBuilder(medals.file, { name: medals.name })]
       });
 
       if (hasTrophyCard && season) {
@@ -119,15 +116,12 @@ export default class CapitalRaidsCommand extends Command {
           countryRank ? `Local Rank: ${countryRank.clans.rank} (${countryRank.country})` : ''
         );
 
+        const trophies = await fetchCard(
+          `capital/raid-trophies-card?${query.toString()}`,
+          'capital-raid-trophy-card'
+        );
         return interaction.followUp({
-          files: [
-            new AttachmentBuilder(
-              `${process.env.IMAGE_GEN_API_BASE_URL!}/capital/raid-trophies-card?${query.toString()}`,
-              {
-                name: 'capital-raid-trophy-card.jpeg'
-              }
-            )
-          ]
+          files: [new AttachmentBuilder(trophies.file, { name: trophies.name })]
         });
       }
     }

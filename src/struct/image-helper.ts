@@ -11,14 +11,22 @@ import { Util } from '../util/toolkit.js';
 // Discord rejects a media URL longer than this.
 const MAX_MEDIA_URL = 2048;
 
-/** Asks image-service for WebP and names the file by what it sent, so either side can deploy first. */
-const fetchCard = async (path: string, name: string, body: object) => {
+const ACCEPT_CARD = 'image/webp, image/jpeg';
+
+/** The attachment name for a card, by the format image-service sent, so either side can deploy first. */
+const cardFileName = (res: Response, name: string) =>
+  `${name}.${res.headers.get('content-type') === 'image/webp' ? 'webp' : 'jpeg'}`;
+
+/** Fetches a card from image-service as WebP, POSTing `body` when there is one. */
+export const fetchCard = async (path: string, name: string, body?: object) => {
   const res = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL}/${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Accept': 'image/webp, image/jpeg' },
-    body: JSON.stringify(body)
+    method: body ? 'POST' : 'GET',
+    headers: body
+      ? { 'Content-Type': 'application/json', 'Accept': ACCEPT_CARD }
+      : { Accept: ACCEPT_CARD },
+    body: body && JSON.stringify(body)
   });
-  const file = `${name}.${res.headers.get('content-type') === 'image/webp' ? 'webp' : 'jpeg'}`;
+  const file = cardFileName(res, name);
   return {
     file: Buffer.from(await res.arrayBuffer()),
     name: file,
@@ -195,26 +203,14 @@ export const getCWLSummaryImage = async ({
   activeRounds: number;
   totalRounds: number;
 }) => {
-  const arrayBuffer = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL}/wars/cwl-ranks`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      ranks,
-      rankIndex,
-      season,
-      medals,
-      leagueName: WAR_LEAGUE_MAP[leagueId],
-      rounds: `${activeRounds}/${totalRounds}`
-    })
-  }).then((res) => res.arrayBuffer());
-
-  return {
-    file: Buffer.from(arrayBuffer),
-    name: 'clan-war-league-ranking.jpeg' as const,
-    attachmentKey: 'attachment://clan-war-league-ranking.jpeg' as const
-  };
+  return fetchCard('wars/cwl-ranks', 'clan-war-league-ranking', {
+    ranks,
+    rankIndex,
+    season,
+    medals,
+    leagueName: WAR_LEAGUE_MAP[leagueId],
+    rounds: `${activeRounds}/${totalRounds}`
+  });
 };
 
 export const createTrophyThresholdsGraph = async ({
@@ -226,39 +222,17 @@ export const createTrophyThresholdsGraph = async ({
   labels: string[];
   title: string;
 }) => {
-  const arrayBuffer = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL!}/clans/activity`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      labels: labels,
-      datasets,
-      offset: 0,
-      unit: 'day',
-      title
-    })
-  }).then((res) => res.arrayBuffer());
-
-  return {
-    file: Buffer.from(arrayBuffer),
-    name: 'legend-ranking-threshold.jpeg' as const,
-    attachmentKey: 'attachment://legend-ranking-threshold.jpeg' as const
-  };
+  return fetchCard('clans/activity', 'legend-ranking-threshold', {
+    labels: labels,
+    datasets,
+    offset: 0,
+    unit: 'day',
+    title
+  });
 };
 
 export const createTripleRateCard = async (data: LegendTripleRatesDto) => {
-  const arrayBuffer = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL!}/legends/triple-rate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
-  }).then((res) => res.arrayBuffer());
-
-  return {
-    file: Buffer.from(arrayBuffer),
-    name: 'legend-triple-rate.jpeg' as const,
-    attachmentKey: 'attachment://legend-triple-rate.jpeg' as const
-  };
+  return fetchCard('legends/triple-rate', 'legend-triple-rate', data);
 };
 
 export interface BattleCardUnit {
@@ -300,7 +274,7 @@ const signedCardURL = (path: string, payload: object) => {
 
   const signed = `v1.${deflateRawSync(JSON.stringify(payload), { level: 9 }).toString('base64url')}`;
   const signature = createHmac('sha256', secret).update(signed).digest('base64url').slice(0, 22);
-  const url = `${process.env.IMAGE_GEN_API_BASE_URL!}/${path}/${signed}.${signature}.jpeg`;
+  const url = `${process.env.IMAGE_GEN_API_BASE_URL!}/${path}/${signed}.${signature}.webp`;
   return url.length <= MAX_MEDIA_URL ? url : null;
 };
 
@@ -329,13 +303,13 @@ export interface RaidPerformanceCardPayload {
 export const raidPerformanceCardURL = (payload: RaidPerformanceCardPayload) =>
   signedCardURL('capital/raid-performance-card', payload);
 
-export const createLegendBattleCard = async (payload: LegendBattleCardPayload) => {
+export const createLegendBattleCard = async (payload: LegendBattleCardPayload, name: string) => {
   const res = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL!}/legends/battle-card`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Accept': ACCEPT_CARD },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(15_000)
   });
   if (!res.ok) throw new Error(`Battle card failed with ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
+  return { file: Buffer.from(await res.arrayBuffer()), name: cardFileName(res, name) };
 };

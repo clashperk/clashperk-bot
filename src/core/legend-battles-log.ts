@@ -110,8 +110,11 @@ export class LegendBattlesLog extends RootLog {
       const url = legendBattleCardURL(payload);
       if (url) return { battle, url };
 
-      const file = await createLegendBattleCard(payload);
-      return { battle, file, name: `legend-battle-${battle.battleHash.slice(0, 12)}.jpeg` };
+      const card = await createLegendBattleCard(
+        payload,
+        `legend-battle-${battle.battleHash.slice(0, 12)}`
+      );
+      return { battle, ...card };
     } catch (error) {
       this.client.logger.error(`${error.toString()} {${battle.player.tag}}`, {
         label: LegendBattlesLog.name
