@@ -3,21 +3,13 @@ import { FlagsEntity } from '@app/entities';
 import { captureException } from '@sentry/node';
 import { EmbedBuilder, WebhookClient, time } from 'discord.js';
 import pluralize from 'pluralize';
+import { FLAG_TRIGGER_LABELS } from '../helper/flags.helper.js';
 import { cluster, sift, unique } from 'radash';
 import type { Enqueuer } from './enqueuer.js';
 
 // Flags written together (one command, one rule run) arrive a few ms apart, so wait for the whole batch.
 const WAIT_MS = 5_000;
 const FLAGS_PER_MESSAGE = 25;
-
-type FlagSource = NonNullable<FlagsEntity['source']>;
-
-const TRIGGER_LABELS: Record<FlagSource['trigger'], string> = {
-  war_missed_attacks: 'Missed war attacks',
-  cwl_missed_attacks: 'Missed CWL attacks',
-  raid_attacks: 'Raid weekend',
-  clan_games_points: 'Clan Games'
-};
 
 interface LogConfig {
   channelId: string;
@@ -119,7 +111,7 @@ export class NewFlagsLog {
     const [first] = flags;
     const kind = first.flagType === 'ban' ? 'ban' : 'strike';
     const title = first.source
-      ? `${TRIGGER_LABELS[first.source.trigger]}${first.source.eventName ? ` against ${first.source.eventName}` : ''}`
+      ? `${FLAG_TRIGGER_LABELS[first.source.trigger]}${first.source.eventName ? ` against ${first.source.eventName}` : ''}`
       : `${flags.length} new ${pluralize(kind, flags.length)}`;
 
     const players = flags.map((flag) => {
