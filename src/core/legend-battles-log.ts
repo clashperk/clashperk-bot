@@ -35,6 +35,8 @@ import { RootLog } from './root-log.js';
 
 // radar's battle-logs appends each Legend League battle of a clan with this log here, once.
 const STREAM_KEY = 'legend-battles';
+// radar sends updates for 30 minutes after a battle. A little longer covers a slow stream.
+const UPDATE_WINDOW_MS = 35 * 60_000;
 // The game's order, which the bot's emoji maps follow: elixir, dark, super, siege, squads, then spells.
 const GAME_ORDER = new Map(
   [
@@ -52,6 +54,8 @@ const GAME_ORDER = new Map(
 
 export class LegendBattlesLog extends RootLog {
   declare public cached: Collection<string, Cache>;
+  /** Recent posts by battle hash, so an update from radar can edit them. */
+  private readonly posted = new Map<string, Post>();
 
   public constructor(private enqueuer: Enqueuer) {
     super(enqueuer.client);
@@ -68,18 +72,15 @@ export class LegendBattlesLog extends RootLog {
 
   public override async handleMessage(cache: Cache, webhook: WebhookClient, { card }: Feed) {
     try {
-      await this.sendMessage(cache, webhook, {
+      const message = await this.sendMessage(cache, webhook, {
+        ...cardMessage(card),
         flags: MessageFlags.IsComponentsV2,
         withComponents: true,
-        components: [
-          new MediaGalleryBuilder().addItems((item) =>
-            item.setURL('url' in card ? card.url : `attachment://${card.name}`)
-          ),
-          buttons(card.battle)
-        ],
-        files: 'file' in card ? [new AttachmentBuilder(card.file, { name: card.name })] : [],
         threadId: cache.threadId
       });
+      this.posted
+        .get(card.battle.battleHash)
+        ?.messages.push({ logId: cache._id.toHexString(), messageId: message.id });
     } catch (error) {
       this.client.logger.error(`${error.toString()} {${cache._id.toString()}}`, {
         label: LegendBattlesLog.name
@@ -93,7 +94,44 @@ export class LegendBattlesLog extends RootLog {
     if (!this.cached.some((cache) => cache.tag === clanTag)) return;
 
     const card = await this.card(battle);
-    if (card) await this.exec(clanTag, { card } satisfies Feed);
+    if (!card) return;
+    this.forgetOldPosts();
+    this.posted.set(battle.battleHash, { battle, messages: [], postedAt: Date.now() });
+    await this.exec(clanTag, { card } satisfies Feed);
+  }
+
+  /** radar sends new trophies for a battle already posted: a defense before it showed up late, or its count was confirmed. */
+  private async update({ battleHash, trophies }: LegendBattleUpdate) {
+    const post = this.posted.get(battleHash);
+    if (!post?.messages.length) return;
+
+    post.battle = { ...post.battle, trophies };
+    const card = await this.card(post.battle);
+    if (!card) return;
+
+    for (const { logId, messageId } of post.messages) {
+      const cache = this.cached.get(logId);
+      if (!cache?.webhook) continue;
+      await cache.webhook
+        .editMessage(messageId, {
+          ...cardMessage(card),
+          attachments: [],
+          withComponents: true,
+          threadId: cache.threadId
+        })
+        .catch((error) =>
+          this.client.logger.error(`${error.toString()} {${logId}}`, {
+            label: LegendBattlesLog.name
+          })
+        );
+    }
+  }
+
+  private forgetOldPosts() {
+    const cutoff = Date.now() - UPDATE_WINDOW_MS;
+    for (const [hash, { postedAt }] of this.posted) {
+      if (postedAt < cutoff) this.posted.delete(hash);
+    }
   }
 
   private async card(battle: LegendBattle): Promise<Card | null> {
@@ -145,9 +183,10 @@ export class LegendBattlesLog extends RootLog {
   }
 
   public async init() {
-    this.client.changeStreams.onStream(STREAM_KEY, ({ battle }) =>
-      this.post(JSON.parse(battle) as LegendBattle)
-    );
+    this.client.changeStreams.onStream(STREAM_KEY, ({ battle, update }) => {
+      if (battle) return this.post(JSON.parse(battle) as LegendBattle);
+      if (update) return this.update(JSON.parse(update) as LegendBattleUpdate);
+    });
 
     const guildIds = this.client.guilds.cache.map((guild) => guild.id);
     for await (const data of this.collection.find({
@@ -179,6 +218,19 @@ export class LegendBattlesLog extends RootLog {
       webhook: data.webhook?.id ? new WebhookClient(data.webhook) : null
     });
   }
+}
+
+/** The card and its buttons, for a new post or an edit. */
+function cardMessage(card: Card) {
+  return {
+    components: [
+      new MediaGalleryBuilder().addItems((item) =>
+        item.setURL('url' in card ? card.url : `attachment://${card.name}`)
+      ),
+      buttons(card.battle)
+    ],
+    files: 'file' in card ? [new AttachmentBuilder(card.file, { name: card.name })] : []
+  };
 }
 
 /** Attacker and Defender open that player's legend day, Army copies the attacker's army. */
@@ -294,6 +346,19 @@ type LegendBattle = {
   day: { date: string; net: number; attacks: number; defenses: number };
   /** Trophies after the battle, from radar's running count. Missing until that count is confirmed. */
   trophies?: number;
+};
+
+type LegendBattleUpdate = {
+  player: { tag: string; name: string };
+  battleHash: string;
+  trophies: number;
+};
+
+type Post = {
+  battle: LegendBattle;
+  /** Each channel's message for this battle, by its log's id. */
+  messages: { logId: string; messageId: string }[];
+  postedAt: number;
 };
 
 /** A card Discord fetches from its URL, or an uploaded image when it can't have one. */
