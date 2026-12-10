@@ -11,6 +11,21 @@ import { Util } from '../util/toolkit.js';
 // Discord rejects a media URL longer than this.
 const MAX_MEDIA_URL = 2048;
 
+/** Asks image-service for WebP and names the file by what it sent, so either side can deploy first. */
+const fetchCard = async (path: string, name: string, body: object) => {
+  const res = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL}/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Accept': 'image/webp, image/jpeg' },
+    body: JSON.stringify(body)
+  });
+  const file = `${name}.${res.headers.get('content-type') === 'image/webp' ? 'webp' : 'jpeg'}`;
+  return {
+    file: Buffer.from(await res.arrayBuffer()),
+    name: file,
+    attachmentKey: `attachment://${file}`
+  };
+};
+
 function formatNumber(num: number) {
   return `${num > 0 ? '+' : ''}${num.toFixed(0)}`;
 }
@@ -58,39 +73,27 @@ export const createLegendGraph = async ({
   prevFinalTrophies: number | string;
   stats?: LegendCardStats;
 }) => {
-  const arrayBuffer = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL}/legends/graph`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      datasets,
-      labels,
-      name: data.name,
-      avgNetGain: formatNumber(season.avgGain),
-      avgOffense: formatNumber(season.avgOffense),
-      avgDefense: formatNumber(season.avgDefense),
-      prevAvgNetGain: lastSeason ? formatNumber(lastSeason.avgGain) : '',
-      prevAvgOffense: lastSeason ? formatNumber(lastSeason.avgOffense) : '',
-      prevAvgDefense: lastSeason ? formatNumber(lastSeason.avgDefense) : '',
-      townHall: data.townHallLevel.toString(),
-      prevFinalTrophies,
-      prevSeason: lastSeason
-        ? moment.utc(Util.getLeagueSeasonById(lastSeason._id).startTime).format('D MMM')
-        : '',
-      currentTrophies: data.trophies.toFixed(0),
-      clanName: data.clan?.name,
-      clanBadgeURL: data.clan?.badgeUrls.large,
-      season: `${moment.utc(seasonStart).format('D MMM')} – ${moment.utc(seasonEnd).format('D MMM YYYY')}`,
-      ...stats
-    })
-  }).then((res) => res.arrayBuffer());
-
-  return {
-    file: Buffer.from(arrayBuffer),
-    name: 'legend-rank-card.jpeg' as const,
-    attachmentKey: 'attachment://legend-rank-card.jpeg' as const
-  };
+  return fetchCard('legends/graph', 'legend-rank-card', {
+    datasets,
+    labels,
+    name: data.name,
+    avgNetGain: formatNumber(season.avgGain),
+    avgOffense: formatNumber(season.avgOffense),
+    avgDefense: formatNumber(season.avgDefense),
+    prevAvgNetGain: lastSeason ? formatNumber(lastSeason.avgGain) : '',
+    prevAvgOffense: lastSeason ? formatNumber(lastSeason.avgOffense) : '',
+    prevAvgDefense: lastSeason ? formatNumber(lastSeason.avgDefense) : '',
+    townHall: data.townHallLevel.toString(),
+    prevFinalTrophies,
+    prevSeason: lastSeason
+      ? moment.utc(Util.getLeagueSeasonById(lastSeason._id).startTime).format('D MMM')
+      : '',
+    currentTrophies: data.trophies.toFixed(0),
+    clanName: data.clan?.name,
+    clanBadgeURL: data.clan?.badgeUrls.large,
+    season: `${moment.utc(seasonStart).format('D MMM')} – ${moment.utc(seasonEnd).format('D MMM YYYY')}`,
+    ...stats
+  });
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -148,41 +151,31 @@ export const createRankedGraph = async ({
   const lastAttacks = lastDays.reduce((sum, day) => sum + day.attacks, 0);
   const lastOffense = lastDays.reduce((sum, day) => sum + day.offense, 0);
 
-  const arrayBuffer = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL}/legends/ranked-graph`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: player.name,
-      townHall: player.townHallLevel.toString(),
-      clanName: player.clan?.name,
-      clanBadgeURL: player.clan?.badgeUrls.large,
-      league: { id: league.id, name: league.name, iconUrl: league.iconUrls.large },
-      weekStart: weekStart.toISOString(),
-      trophies: tournament.member.leagueTrophies,
-      rank: tournament.rank,
-      promotion: tournament.promotionZone,
-      demotion: tournament.demotionZone,
-      attacksAllowed: BattlesPerWeek[leagueId] ?? 0,
-      members: tournament.members,
-      days: rankedDays(tournament, weekStart),
-      lastWeek: lastDays.length
-        ? {
-            days: lastDays.map((day) => day.offense + day.defense),
-            perAttack: lastAttacks ? Math.round(lastOffense / lastAttacks) : undefined
-          }
-        : undefined,
-      attackStars: starCounts(tournament.battles.filter((b) => b.isAttack)),
-      defenseStars: starCounts(tournament.battles.filter((b) => !b.isAttack)),
-      defenseWins: tournament.member.defenseWinCount,
-      mostUsed
-    })
-  }).then((res) => res.arrayBuffer());
-
-  return {
-    file: Buffer.from(arrayBuffer),
-    name: 'ranked-week-card.jpeg' as const,
-    attachmentKey: 'attachment://ranked-week-card.jpeg' as const
-  };
+  return fetchCard('legends/ranked-graph', 'ranked-week-card', {
+    name: player.name,
+    townHall: player.townHallLevel.toString(),
+    clanName: player.clan?.name,
+    clanBadgeURL: player.clan?.badgeUrls.large,
+    league: { id: league.id, name: league.name, iconUrl: league.iconUrls.large },
+    weekStart: weekStart.toISOString(),
+    trophies: tournament.member.leagueTrophies,
+    rank: tournament.rank,
+    promotion: tournament.promotionZone,
+    demotion: tournament.demotionZone,
+    attacksAllowed: BattlesPerWeek[leagueId] ?? 0,
+    members: tournament.members,
+    days: rankedDays(tournament, weekStart),
+    lastWeek: lastDays.length
+      ? {
+          days: lastDays.map((day) => day.offense + day.defense),
+          perAttack: lastAttacks ? Math.round(lastOffense / lastAttacks) : undefined
+        }
+      : undefined,
+    attackStars: starCounts(tournament.battles.filter((b) => b.isAttack)),
+    defenseStars: starCounts(tournament.battles.filter((b) => !b.isAttack)),
+    defenseWins: tournament.member.defenseWinCount,
+    mostUsed
+  });
 };
 
 export const getCWLSummaryImage = async ({
