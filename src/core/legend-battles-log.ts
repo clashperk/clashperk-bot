@@ -13,6 +13,7 @@ import {
   WebhookClient
 } from 'discord.js';
 import { ObjectId, WithId } from 'mongodb';
+import { api, encode } from '../api/axios.js';
 import {
   BattleCardUnit,
   createLegendBattleCard,
@@ -28,11 +29,13 @@ import {
   SQUADS,
   SUPER_TROOPS
 } from '../util/emojis.js';
+import { Season } from '../util/toolkit.js';
 import { Enqueuer } from './enqueuer.js';
 import { RootLog } from './root-log.js';
 
 // radar's battle-logs appends each Legend League battle of a clan with this log here, once.
 const STREAM_KEY = 'legend-battles';
+const LEAGUE_TIER_ICONS = 'https://assets.clashperk.com/league_tiers';
 // The game's order, which the bot's emoji maps follow: elixir, dark, super, siege, squads, then spells.
 const GAME_ORDER = new Map(
   [
@@ -96,11 +99,14 @@ export class LegendBattlesLog extends RootLog {
 
   private async card(battle: LegendBattle): Promise<Card | null> {
     try {
-      const [player, opponent] = await Promise.all([
+      const [player, opponent, rank] = await Promise.all([
         this.profile(battle.player.tag),
-        this.profile(battle.opponent.tag)
+        this.profile(battle.opponent.tag),
+        battle.trophies === undefined
+          ? null
+          : this.globalRank(battle.player.tag, battle.trophies).catch(() => null)
       ]);
-      const payload = cardPayload(battle, player, opponent);
+      const payload = cardPayload(battle, player, opponent, rank);
       const url = legendBattleCardURL(payload);
       if (url) return { battle, url };
 
@@ -112,6 +118,26 @@ export class LegendBattlesLog extends RootLog {
       });
       return null;
     }
+  }
+
+  /** The official rank when the game's top list has the player at these trophies, else the estimate. */
+  private async globalRank(tag: string, trophies: number) {
+    const [official] = await this.client.db
+      .collection(Collections.PLAYER_RANKS)
+      .aggregate<{ rank: number }>([
+        { $match: { season: Season.leagueId, countryCode: 'global' } },
+        { $unwind: '$players' },
+        { $match: { 'players.tag': tag, 'players.trophies': trophies } },
+        { $project: { _id: 0, rank: '$players.rank' } }
+      ])
+      .toArray();
+    if (official) return official.rank;
+
+    const estimate = await api.legends.getLegendRankAtTrophies({
+      playerTag: encode(tag),
+      trophies
+    });
+    return estimate.data.rank;
   }
 
   private async profile(tag: string) {
@@ -156,6 +182,12 @@ export class LegendBattlesLog extends RootLog {
   }
 }
 
+/** The labelled Legend League I, II or III icon. The game's own icons don't show the tier. */
+function legendTierIcon(tierName?: string) {
+  if (!tierName?.startsWith('Legend League')) return null;
+  return `${LEAGUE_TIER_ICONS}/${tierName.toLowerCase().replaceAll(' ', '_')}.webp`;
+}
+
 /** Attacker and Defender open that player's legend day, Army copies the attacker's army. */
 function buttons(battle: LegendBattle) {
   const [attacker, defender] = battle.attack
@@ -185,13 +217,15 @@ function buttons(battle: LegendBattle) {
 function cardPayload(
   battle: LegendBattle,
   player: APIPlayer | null,
-  opponent: APIPlayer | null
+  opponent: APIPlayer | null,
+  rank: number | null
 ): LegendBattleCardPayload {
   return {
     player: {
       name: battle.player.name,
       tag: battle.player.tag,
-      leagueIconURL: player?.leagueTier?.iconUrls.small ?? null
+      leagueIconURL:
+        legendTierIcon(player?.leagueTier?.name) ?? player?.leagueTier?.iconUrls.small ?? null
     },
     clan: battle.clan,
     day: battle.day,
@@ -201,6 +235,8 @@ function cardPayload(
       destruction: battle.destruction,
       trophyChange: battle.trophyChange
     },
+    rank:
+      battle.trophies !== undefined && rank ? { trophies: battle.trophies, estimate: rank } : null,
     opponent: {
       name: battle.opponent.name,
       tag: battle.opponent.tag,
@@ -264,6 +300,8 @@ type LegendBattle = {
   battleHash: string;
   endedAt: string;
   day: { date: string; net: number; attacks: number; defenses: number };
+  /** Trophies after the battle, from radar's running count. Missing until that count is confirmed. */
+  trophies?: number;
 };
 
 /** A card Discord fetches from its URL, or an uploaded image when it can't have one. */
