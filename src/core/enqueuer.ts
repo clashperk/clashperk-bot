@@ -1,5 +1,5 @@
 import { Collections, Flags, INACTIVE_GUILD_DURATION } from '@app/constants';
-import { ClanLogsEntity, ClanStoresEntity, FlagAlertLogsEntity } from '@app/entities';
+import { ClanLogsEntity, ClanStoresEntity, FlagAlertLogsEntity, FlagsEntity } from '@app/entities';
 import { captureException } from '@sentry/node';
 import { Collection } from 'discord.js';
 import { errorStack } from '../util/logger.js';
@@ -179,6 +179,14 @@ export class Enqueuer {
     this.watchClanLogs();
     this.watchClanStores();
     this.watchFlagAlertLogs();
+    this.watchNewFlags();
+  }
+
+  /** Every new flag, from the bot, the dashboard or an auto strike rule, for the flag alert log. */
+  private watchNewFlags() {
+    this.client.changeStreams.on<FlagsEntity>(Collections.FLAGS, (change) => {
+      if (change.operationType === 'insert') this.flagAlertLog.queueNewFlag(change.fullDocument);
+    });
   }
 
   /** Flag alert logs set up outside this bot (e.g. the web dashboard) reload like `/setup server-logs`. */

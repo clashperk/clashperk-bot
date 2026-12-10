@@ -3,6 +3,8 @@ export interface FlagAlertLogsEntity {
   name: string;
   roleId: string | null;
   useAutoRole: boolean;
+  /** Also posts every new flag, one message per event or batch. */
+  postNewFlags?: boolean;
   channelId: string;
   webhook: {
     id: string;
