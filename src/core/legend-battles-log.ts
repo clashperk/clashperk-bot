@@ -35,6 +35,7 @@ import { RootLog } from './root-log.js';
 
 // radar's battle-logs appends each Legend League battle of a clan with this log here, once.
 const STREAM_KEY = 'legend-battles';
+const LEAGUE_TIER_ICONS = 'https://assets.clashperk.com/league_tiers';
 // The game's order, which the bot's emoji maps follow: elixir, dark, super, siege, squads, then spells.
 const GAME_ORDER = new Map(
   [
@@ -181,6 +182,12 @@ export class LegendBattlesLog extends RootLog {
   }
 }
 
+/** The labelled Legend League I, II or III icon. The game's own icons don't show the tier. */
+function legendTierIcon(tierName?: string) {
+  if (!tierName?.startsWith('Legend League')) return null;
+  return `${LEAGUE_TIER_ICONS}/${tierName.toLowerCase().replaceAll(' ', '_')}.webp`;
+}
+
 /** Attacker and Defender open that player's legend day, Army copies the attacker's army. */
 function buttons(battle: LegendBattle) {
   const [attacker, defender] = battle.attack
@@ -217,7 +224,8 @@ function cardPayload(
     player: {
       name: battle.player.name,
       tag: battle.player.tag,
-      leagueIconURL: player?.leagueTier?.iconUrls.small ?? null
+      leagueIconURL:
+        legendTierIcon(player?.leagueTier?.name) ?? player?.leagueTier?.iconUrls.small ?? null
     },
     clan: battle.clan,
     day: battle.day,
