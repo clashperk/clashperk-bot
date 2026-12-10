@@ -1393,6 +1393,13 @@ export interface LegendRankDto {
   trophies: number;
 }
 
+export interface LegendRankAtTrophiesDto {
+  tag: string;
+  trophies: number;
+  /** Among the players ClashPerk tracks this season, not counting this player's own last trophies. */
+  rank: number;
+}
+
 export interface RankingLocationDto {
   /** A country code such as `IN`, or `global` for worldwide. */
   countryCode: string;
@@ -5007,6 +5014,21 @@ export interface GetLegendSeasonsParams {
 export type GetLegendSeasonsData = LegendSeasonsDto;
 
 export type GetLegendSeasonsError = ErrorResponseDto;
+
+export interface GetLegendRankAtTrophiesParams {
+  /**
+   * The trophies to rank the player at, such as their trophies after a battle.
+   * @min 0
+   * @max 10000
+   * @example 5376
+   */
+  trophies: number;
+  playerTag: string;
+}
+
+export type GetLegendRankAtTrophiesData = LegendRankAtTrophiesDto;
+
+export type GetLegendRankAtTrophiesError = ErrorResponseDto;
 
 export interface EstimateLegendRankParams {
   playerTag: string;
@@ -12197,6 +12219,30 @@ export class Api<SecurityDataType extends unknown> {
       this.http.request<GetLegendSeasonsData, GetLegendSeasonsError>({
         path: `/legends/${playerTag}/seasons`,
         method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description The rank among the players ClashPerk tracks this season, so it may differ from the game. Use it for the trophies after a battle, before the player has been tracked again.
+     *
+     * @tags Legends
+     * @name GetLegendRankAtTrophies
+     * @summary Get a player's legend rank at a trophy count
+     * @request GET:/legends/{playerTag}/rank
+     * @secure
+     * @response `200` `GetLegendRankAtTrophiesData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getLegendRankAtTrophies: (
+      { playerTag, ...query }: GetLegendRankAtTrophiesParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetLegendRankAtTrophiesData, GetLegendRankAtTrophiesError>({
+        path: `/legends/${playerTag}/rank`,
+        method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,

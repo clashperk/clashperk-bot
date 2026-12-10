@@ -280,6 +280,8 @@ export interface LegendBattleCardPayload {
   clan: { name: string; tag: string } | null;
   day: { net: number; attacks: number; defenses: number };
   battle: { attack: boolean; stars: number; destruction: number; trophyChange: number };
+  /** The trophies after the battle and the player's global rank there. */
+  rank: { trophies: number; estimate: number } | null;
   opponent: {
     name: string;
     tag: string;
