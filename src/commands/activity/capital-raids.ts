@@ -12,6 +12,7 @@ import {
 } from 'discord.js';
 import moment from 'moment';
 import { Args, Command } from '../../lib/handlers.js';
+import { raidPerformanceCardURL } from '../../struct/image-helper.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { padStart } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
@@ -191,21 +192,17 @@ export default class CapitalRaidsCommand extends Command {
       previousAttacks
     });
 
-    await interaction.editReply({ embeds: [embed], components: [row] });
-
-    const { offensive, defensive } = this.calculateStats(data);
-    const url = await this.performanceCard({
+    const cardURL = raidPerformanceCardURL({
       clanName: clan.name,
       clanBadgeUrl: clan.badgeUrls.large,
       trophies: clan.clanCapitalPoints || 0,
       startDate: moment(data.startTime).toDate(),
       endDate: moment(data.endTime).toDate(),
-      offensive,
-      defensive
-    }).catch(() => null);
+      ...this.calculateStats(data)
+    });
+    if (cardURL) embed.setImage(cardURL);
 
-    if (url) embed.setImage(url);
-    if (url) await interaction.editReply({ embeds: [embed], components: [row] });
+    await interaction.editReply({ embeds: [embed], components: [row] });
   }
 
   private async aggregateCapitalRaids(clan: APIClan, weekId: string) {
@@ -363,7 +360,27 @@ export default class CapitalRaidsCommand extends Command {
     offensive.lootPerAttack = Number((offensive.totalLoot / offensive.totalAttacks).toFixed(2));
     offensive.projectedLoot = Number((offensive.lootPerAttack * 300).toFixed(2));
 
-    return { offensive, defensive };
+    return {
+      offensive: { ...this.cardStats(offensive), projectedLoot: offensive.projectedLoot || '--' },
+      defensive: this.cardStats(defensive)
+    };
+  }
+
+  /** The card shows a dash for an average with nothing to average (NaN) or zero. */
+  private cardStats(stats: {
+    totalLoot: number;
+    totalAttacks: number;
+    attacksPerRaid: number;
+    lootPerRaid: number;
+    lootPerAttack: number;
+  }) {
+    return {
+      totalLoot: stats.totalLoot,
+      totalAttacks: stats.totalAttacks,
+      attacksPerRaid: stats.attacksPerRaid || '--',
+      lootPerRaid: stats.lootPerRaid || '--',
+      lootPerAttack: stats.lootPerAttack || '--'
+    };
   }
 
   private async rankings(tag: string) {
@@ -392,20 +409,6 @@ export default class CapitalRaidsCommand extends Command {
       globalRank: ranks.find(({ countryCode }) => countryCode === 'global')?.clans.rank ?? null,
       countryRank: ranks.find(({ countryCode }) => countryCode !== 'global') ?? null
     };
-  }
-
-  private async performanceCard(body: any) {
-    const res = await fetch(
-      `${process.env.IMAGE_GEN_API_BASE_URL!}/capital/raid-performance-card`,
-      {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(body)
-      }
-    ).then((res) => res.json());
-    return `${process.env.IMAGE_GEN_API_BASE_URL!}/${(res as { id: string }).id as string}`;
   }
 
   private raidWeek() {
