@@ -299,7 +299,15 @@ type LegendBattle = {
   armyShareCode: string;
   battleHash: string;
   endedAt: string;
-  day: { date: string; net: number; attacks: number; defenses: number };
+  /** `offense` and `defense` are the trophies won on attacks and lost on defenses, missing from older radar entries. */
+  day: {
+    date: string;
+    net: number;
+    attacks: number;
+    defenses: number;
+    offense?: number;
+    defense?: number;
+  };
   /** Trophies after the battle, from radar's running count. Missing until that count is confirmed. */
   trophies?: number;
 };
