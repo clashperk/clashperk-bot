@@ -2,16 +2,16 @@ import { Collections } from '@app/constants';
 import { CapitalContributionsEntity, ClanLogsEntity, ClanLogType } from '@app/entities';
 import { APIClan } from 'clashofclans.js';
 import {
-  AttachmentBuilder,
   Collection,
   EmbedBuilder,
+  MessageFlags,
   PermissionsString,
   WebhookClient,
   WebhookMessageCreateOptions
 } from 'discord.js';
 import moment from 'moment';
 import { ObjectId, WithId } from 'mongodb';
-import { fetchCard } from '../struct/image-helper.js';
+import { cardGallery, raidCard } from '../struct/image-helper.js';
 import { padStart } from '../util/helper.js';
 import { Season, Util } from '../util/toolkit.js';
 import { Enqueuer } from './enqueuer.js';
@@ -57,8 +57,15 @@ export class CapitalLog extends RootLog {
       await this.send(cache, webhook, { embeds: [capitalDonationEmbed], threadId: cache.threadId });
     }
 
-    for (const buffer of attackResult?.files ?? []) {
-      await this.send(cache, webhook, { files: [buffer], threadId: cache.threadId });
+    if (attackResult?.cards.length) {
+      const { gallery, files } = cardGallery(attackResult.cards);
+      await this.send(cache, webhook, {
+        flags: MessageFlags.IsComponentsV2,
+        withComponents: true,
+        components: [gallery],
+        files,
+        threadId: cache.threadId
+      });
     }
 
     await this.collection.updateOne({ _id: cache._id }, { $set: { lastPostedAt: new Date() } });
@@ -168,7 +175,7 @@ export class CapitalLog extends RootLog {
     const offensiveReward = this.client.coc.calcRaidMedals(raid);
     const raidsCompleted = this.client.coc.calcRaidCompleted(raid.attackLog);
 
-    const query = new URLSearchParams({
+    const medals: Record<string, string> = {
       clanName: clan.name,
       clanBadgeUrl: clan.badgeUrls.large,
       startDate: moment(raid.startTime).toDate().toUTCString(),
@@ -179,7 +186,7 @@ export class CapitalLog extends RootLog {
       totalAttacks: raid.totalAttacks.toString(),
       enemyDistrictsDestroyed: raid.enemyDistrictsDestroyed.toString(),
       raidsCompleted: raidsCompleted.toString()
-    });
+    };
 
     const hasTrophyCard = Boolean(
       season?.clanCapitalPoints &&
@@ -187,13 +194,7 @@ export class CapitalLog extends RootLog {
       season._clanCapitalPoints !== season.clanCapitalPoints
     );
 
-    const files: AttachmentBuilder[] = [];
-
-    const medals = await fetchCard(
-      `capital/raid-medals-card?${query.toString()}`,
-      'capital-raid-weekend-card'
-    );
-    files.push(new AttachmentBuilder(medals.file, { name: medals.name }));
+    const cards = [await raidCard('medals', 'capital-raid-weekend-card', medals)];
 
     if (hasTrophyCard) {
       const { globalRank, countryRank } = await this.rankings(clan.tag);
@@ -205,24 +206,21 @@ export class CapitalLog extends RootLog {
             : 'Demoted';
       const trophiesEarned = season!._clanCapitalPoints! - season!.clanCapitalPoints!;
 
-      query.set('type', type);
-      query.set('remark', type === 'Stayed' ? 'Stayed in the same League' : type);
-      query.set('leagueId', season!._capitalLeague!.id.toString());
-      query.set('trophiesEarned', `${trophiesEarned < 0 ? '' : '+'}${trophiesEarned}`);
-      query.set('trophies', season!._clanCapitalPoints!.toString());
-      query.set('globalRank', globalRank ? `Global Rank: ${globalRank}` : '');
-      query.set(
-        'localRank',
-        countryRank ? `Local Rank: ${countryRank.clans.rank} (${countryRank.country})` : ''
-      );
-
-      const trophies = await fetchCard(
-        `capital/raid-trophies-card?${query.toString()}`,
-        'capital-raid-trophy-card'
-      );
-      files.push(new AttachmentBuilder(trophies.file, { name: trophies.name }));
+      const trophies = {
+        ...medals,
+        type,
+        remark: type === 'Stayed' ? 'Stayed in the same League' : type,
+        leagueId: season!._capitalLeague!.id.toString(),
+        trophiesEarned: `${trophiesEarned < 0 ? '' : '+'}${trophiesEarned}`,
+        trophies: season!._clanCapitalPoints!.toString(),
+        globalRank: globalRank ? `Global Rank: ${globalRank}` : '',
+        localRank: countryRank
+          ? `Local Rank: ${countryRank.clans.rank} (${countryRank.country})`
+          : ''
+      };
+      cards.push(await raidCard('trophies', 'capital-raid-trophy-card', trophies));
     }
-    return { embed, files };
+    return { embed, cards };
   }
 
   private async capitalDonations(cache: Cache) {

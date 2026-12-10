@@ -2,17 +2,22 @@ import { Collections } from '@app/constants';
 import { APICapitalRaidSeason, APIClan } from 'clashofclans.js';
 import {
   ActionRowBuilder,
-  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   CommandInteraction,
   EmbedBuilder,
+  MessageFlags,
   StringSelectMenuBuilder,
   User
 } from 'discord.js';
 import moment from 'moment';
 import { Args, Command } from '../../lib/handlers.js';
-import { fetchCard, raidPerformanceCardURL } from '../../struct/image-helper.js';
+import {
+  cardGallery,
+  CardImage,
+  raidCard,
+  raidPerformanceCardURL
+} from '../../struct/image-helper.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { padStart } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
@@ -74,7 +79,7 @@ export default class CapitalRaidsCommand extends Command {
         season._clanCapitalPoints !== season.clanCapitalPoints
       );
 
-      const query = new URLSearchParams({
+      const medals: Record<string, string> = {
         clanName: clan.name,
         clanBadgeUrl: clan.badgeUrls.large,
         startDate: moment(data.startTime).toDate().toUTCString(),
@@ -85,15 +90,11 @@ export default class CapitalRaidsCommand extends Command {
         totalAttacks: data.totalAttacks.toString(),
         enemyDistrictsDestroyed: data.enemyDistrictsDestroyed.toString(),
         raidsCompleted: raidsCompleted.toString()
-      });
+      };
 
-      const medals = await fetchCard(
-        `capital/raid-medals-card?${query.toString()}`,
-        'capital-raid-weekend-card'
+      await interaction.followUp(
+        cardMessage(await raidCard('medals', 'capital-raid-weekend-card', medals))
       );
-      await interaction.followUp({
-        files: [new AttachmentBuilder(medals.file, { name: medals.name })]
-      });
 
       if (hasTrophyCard && season) {
         const { globalRank, countryRank } = await this.rankings(clan.tag);
@@ -105,24 +106,21 @@ export default class CapitalRaidsCommand extends Command {
               : 'Demoted';
         const trophiesEarned = season._clanCapitalPoints! - season.clanCapitalPoints!;
 
-        query.set('type', type);
-        query.set('remark', type === 'Stayed' ? 'Stayed in the same League' : type);
-        query.set('leagueId', season._capitalLeague!.id.toString());
-        query.set('trophiesEarned', `${trophiesEarned < 0 ? '' : '+'}${trophiesEarned}`);
-        query.set('trophies', season._clanCapitalPoints!.toString());
-        query.set('globalRank', globalRank ? `Global Rank: ${globalRank}` : '');
-        query.set(
-          'localRank',
-          countryRank ? `Local Rank: ${countryRank.clans.rank} (${countryRank.country})` : ''
+        const trophies = {
+          ...medals,
+          type,
+          remark: type === 'Stayed' ? 'Stayed in the same League' : type,
+          leagueId: season._capitalLeague!.id.toString(),
+          trophiesEarned: `${trophiesEarned < 0 ? '' : '+'}${trophiesEarned}`,
+          trophies: season._clanCapitalPoints!.toString(),
+          globalRank: globalRank ? `Global Rank: ${globalRank}` : '',
+          localRank: countryRank
+            ? `Local Rank: ${countryRank.clans.rank} (${countryRank.country})`
+            : ''
+        };
+        return interaction.followUp(
+          cardMessage(await raidCard('trophies', 'capital-raid-trophy-card', trophies))
         );
-
-        const trophies = await fetchCard(
-          `capital/raid-trophies-card?${query.toString()}`,
-          'capital-raid-trophy-card'
-        );
-        return interaction.followUp({
-          files: [new AttachmentBuilder(trophies.file, { name: trophies.name })]
-        });
       }
     }
 
@@ -417,4 +415,10 @@ export default class CapitalRaidsCommand extends Command {
     today.setUTCMinutes(0, 0, 0);
     return { weekDate: today, weekId: today.toISOString().slice(0, 10), isRaidWeek };
   }
+}
+
+/** A message showing one card: a signed URL Discord fetches, or the file when there's no URL. */
+function cardMessage(card: CardImage) {
+  const { gallery, files } = cardGallery([card]);
+  return { flags: MessageFlags.IsComponentsV2 as const, components: [gallery], files };
 }

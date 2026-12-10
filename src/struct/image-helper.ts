@@ -1,5 +1,6 @@
 import { BattlesPerWeek, WAR_LEAGUE_MAP } from '@app/constants';
 import { APIPlayer } from 'clashofclans.js';
+import { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } from 'discord.js';
 import moment from 'moment';
 import { createHmac } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
@@ -302,6 +303,35 @@ export interface RaidPerformanceCardPayload {
 
 export const raidPerformanceCardURL = (payload: RaidPerformanceCardPayload) =>
   signedCardURL('capital/raid-performance-card', payload);
+
+/** A card Discord fetches from a signed URL, or one to upload when there's no URL. */
+export type CardImage = { url: string } | { file: Buffer; name: string };
+
+/** The raid medals or trophies card, as a signed URL, or uploaded when card URLs are off. */
+export const raidCard = async (
+  kind: 'medals' | 'trophies',
+  name: string,
+  payload: Record<string, string>
+): Promise<CardImage> => {
+  const path = `capital/raid-${kind}-card`;
+  const url = signedCardURL(path, payload);
+  if (url) return { url };
+
+  const card = await fetchCard(`${path}?${new URLSearchParams(payload).toString()}`, name);
+  return { file: card.file, name: card.name };
+};
+
+/** A media gallery of cards, and the files for those that must be uploaded. */
+export const cardGallery = (cards: CardImage[]) => ({
+  gallery: new MediaGalleryBuilder().addItems(
+    cards.map((card) =>
+      new MediaGalleryItemBuilder().setURL('url' in card ? card.url : `attachment://${card.name}`)
+    )
+  ),
+  files: cards.flatMap((card) =>
+    'file' in card ? [new AttachmentBuilder(card.file, { name: card.name })] : []
+  )
+});
 
 export const createLegendBattleCard = async (payload: LegendBattleCardPayload, name: string) => {
   const res = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL!}/legends/battle-card`, {
