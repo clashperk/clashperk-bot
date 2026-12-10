@@ -45,6 +45,7 @@ export default class CommandStartedListener extends Listener {
         display_name: interaction.user.displayName,
         guild_id: interaction.guildId ?? '0',
         guild_name: interaction.guild?.name ?? 'DM',
+        channel_id: interaction.channelId ?? '0',
         interaction_type: InteractionType[interaction.type],
         args: flattenArgs(args),
         is_application_command: interaction.isCommand()
@@ -68,6 +69,7 @@ export default class CommandStartedListener extends Listener {
       guildId: interaction.guildId ?? '0',
       guildName: interaction.guild?.name ?? (interaction.inGuild() ? '_unknown' : '_dm'),
       guildLocale: interaction.guild?.preferredLocale ?? null,
+      channelId: interaction.channelId ?? '0',
       isCommand: interaction.isCommand(),
       isUserInstalled:
         !interaction.inGuild() || (interaction.inGuild() && !interaction.inCachedGuild()),
