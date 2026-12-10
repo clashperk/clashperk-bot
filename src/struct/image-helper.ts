@@ -298,18 +298,43 @@ export interface LegendBattleCardPayload {
 }
 
 /**
- * A signed image-service URL that renders the card, so Discord fetches it and nothing is uploaded.
+ * A signed image-service URL that renders the card at `path`, so Discord fetches it and nothing is uploaded.
  * Null without CARD_URL_SECRET, or when the URL would be too long for Discord.
  */
-export const legendBattleCardURL = (payload: LegendBattleCardPayload) => {
+const signedCardURL = (path: string, payload: object) => {
   const secret = process.env.CARD_URL_SECRET;
   if (!secret) return null;
 
   const signed = `v1.${deflateRawSync(JSON.stringify(payload), { level: 9 }).toString('base64url')}`;
   const signature = createHmac('sha256', secret).update(signed).digest('base64url').slice(0, 22);
-  const url = `${process.env.IMAGE_GEN_API_BASE_URL!}/legends/battle-card/${signed}.${signature}.jpeg`;
+  const url = `${process.env.IMAGE_GEN_API_BASE_URL!}/${path}/${signed}.${signature}.jpeg`;
   return url.length <= MAX_MEDIA_URL ? url : null;
 };
+
+export const legendBattleCardURL = (payload: LegendBattleCardPayload) =>
+  signedCardURL('legends/battle-card', payload);
+
+interface RaidStats {
+  totalLoot: number;
+  totalAttacks: number;
+  attacksPerRaid: number | string;
+  lootPerRaid: number | string;
+  lootPerAttack: number | string;
+}
+
+/** What image-service's raid performance card draws: a clan's raid weekend, offense and defense. */
+export interface RaidPerformanceCardPayload {
+  clanName: string;
+  clanBadgeUrl: string;
+  trophies: number;
+  startDate: Date;
+  endDate: Date;
+  offensive: RaidStats & { projectedLoot: number | string };
+  defensive: RaidStats;
+}
+
+export const raidPerformanceCardURL = (payload: RaidPerformanceCardPayload) =>
+  signedCardURL('capital/raid-performance-card', payload);
 
 export const createLegendBattleCard = async (payload: LegendBattleCardPayload) => {
   const res = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL!}/legends/battle-card`, {
