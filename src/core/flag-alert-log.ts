@@ -1,5 +1,4 @@
 import { Collections, UNRANKED_TIER_ID } from '@app/constants';
-import { captureException } from '@sentry/node';
 import { FlagsEntity } from '@app/entities';
 import {
   APIMessage,
@@ -16,36 +15,14 @@ import {
   time
 } from 'discord.js';
 import { ObjectId } from 'mongodb';
-import pluralize from 'pluralize';
-import { cluster, sift, unique } from 'radash';
 import { Client } from '../struct/client.js';
 import { HOME_BASE_LEAGUES, TOWN_HALLS } from '../util/emojis.js';
 import { Util } from '../util/toolkit.js';
 import { Enqueuer } from './enqueuer.js';
 
-// Flags written together (one command, one rule run) arrive a few ms apart, so wait for the whole batch.
-const NEW_FLAGS_WAIT_MS = 5_000;
-const NEW_FLAGS_PER_MESSAGE = 25;
-
-type FlagSource = NonNullable<FlagsEntity['source']>;
-
-const TRIGGER_LABELS: Record<FlagSource['trigger'], string> = {
-  war_missed_attacks: 'Missed war attacks',
-  cwl_missed_attacks: 'Missed CWL attacks',
-  raid_attacks: 'Raid weekend',
-  clan_games_points: 'Clan Games'
-};
-
-/** Flags from the same rule and event, or from one person's batch, post as one message. */
-const newFlagBatch = (flag: FlagsEntity) =>
-  flag.source
-    ? `rule:${flag.source.ruleId.toString()}:${flag.source.eventId}`
-    : `user:${flag.user}:${flag.flagType}:${flag.reason}`;
-
 export class FlagAlertLog {
   public cached: Collection<string, Cache> = new Collection();
   private client: Client;
-  private pendingFlags = new Map<string, { flags: FlagsEntity[]; timer: NodeJS.Timeout }>();
 
   public constructor(private enqueuer: Enqueuer) {
     this.client = enqueuer.client;
@@ -162,83 +139,6 @@ export class FlagAlertLog {
     return members.length;
   }
 
-  /** Holds a new flag briefly, so one event or batch posts as one message. */
-  public queueNewFlag(flag: FlagsEntity) {
-    if (!this.cached.get(flag.guild)?.postNewFlags) return;
-
-    const key = `${flag.guild}:${newFlagBatch(flag)}`;
-    const pending = this.pendingFlags.get(key);
-    if (pending) clearTimeout(pending.timer);
-    const flags = [...(pending?.flags ?? []), flag];
-    const timer = setTimeout(() => {
-      this.pendingFlags.delete(key);
-      this.postNewFlags(flag.guild, flags).catch((error) => captureException(error));
-    }, NEW_FLAGS_WAIT_MS);
-    this.pendingFlags.set(key, { flags, timer });
-  }
-
-  private async postNewFlags(guildId: string, flags: FlagsEntity[]) {
-    const cache = this.cached.get(guildId);
-    if (!cache?.postNewFlags) return;
-    // double posting prevention for custom bots
-    if (this.client.settings.hasCustomBot(guildId) && !this.client.isCustom()) return;
-
-    const channel = this.client.util.hasPermissions(cache.channelId, this.permissions);
-    if (!channel) return;
-    if (channel.isThread) cache.threadId = channel.channel.id;
-    const webhook = await this.webhook(cache, channel.parent);
-    if (!webhook) return;
-
-    const links = await this.client.db
-      .collection(Collections.PLAYER_LINKS)
-      .find({ tag: { $in: flags.map((flag) => flag.tag) } }, { projection: { tag: 1, userId: 1 } })
-      .toArray();
-    const userIds = new Map(links.map((link) => [link.tag, link.userId]));
-
-    for (const batch of cluster(flags, NEW_FLAGS_PER_MESSAGE)) {
-      const mentioned = unique(sift(batch.map((flag) => userIds.get(flag.tag))));
-      const msg = await this._send(cache, webhook, {
-        content: mentioned.map((id) => `<@${id}>`).join(' ') || undefined,
-        embeds: [this.newFlagsEmbed(batch, userIds)],
-        allowedMentions: { users: mentioned },
-        threadId: cache.threadId
-      });
-      await this.updateMessageId(cache, msg);
-    }
-  }
-
-  private newFlagsEmbed(flags: FlagsEntity[], userIds: Map<string, string>) {
-    const [first] = flags;
-    const kind = first.flagType === 'ban' ? 'ban' : 'strike';
-    const title = first.source
-      ? `${TRIGGER_LABELS[first.source.trigger]}${first.source.eventName ? ` against ${first.source.eventName}` : ''}`
-      : `${flags.length} new ${pluralize(kind, flags.length)}`;
-
-    const players = flags.map((flag) => {
-      const userId = userIds.get(flag.tag);
-      const points = kind === 'strike' && flag.flagImpact > 1 ? ` · ${flag.flagImpact} points` : '';
-      return `\u200e[${flag.name} (${flag.tag})](http://cprk.us/p/${flag.tag.replace('#', '')})${userId ? ` <@${userId}>` : ''}${points}`;
-    });
-
-    return new EmbedBuilder()
-      .setColor(0xeb3508)
-      .setTitle(title)
-      .setDescription(
-        [
-          ...players,
-          '',
-          '**Reason**',
-          first.reason,
-          ...(first.expiresAt ? ['', `Expires ${time(first.expiresAt, 'R')}`] : [])
-        ].join('\n')
-      )
-      .setFooter({
-        text: first.source
-          ? `Auto ${pluralize(kind, flags.length)}`
-          : `Added by ${first.displayName || first.username}`
-      });
-  }
-
   public async webhook(
     cache: Cache,
     channel: TextChannel | NewsChannel | ForumChannel | MediaChannel
@@ -322,7 +222,6 @@ export class FlagAlertLog {
         guildId: data.guildId,
         roleId: data.roleId,
         useAutoRole: data.useAutoRole,
-        postNewFlags: !!data.postNewFlags,
         channelId: data.channelId,
         updatedAt: data.updatedAt,
         webhook: data.webhook ? new WebhookClient(data.webhook) : null
@@ -339,7 +238,6 @@ export class FlagAlertLog {
       guildId: data.guildId,
       roleId: data.roleId,
       useAutoRole: data.useAutoRole,
-      postNewFlags: !!data.postNewFlags,
       channelId: data.channelId,
       updatedAt: data.updatedAt,
       webhook: data.webhook ? new WebhookClient(data.webhook) : null
@@ -358,7 +256,6 @@ interface Cache {
   threadId?: string;
   roleId?: string | null;
   useAutoRole: boolean;
-  postNewFlags: boolean;
   webhook: WebhookClient | null;
   updatedAt: Date;
   deleted?: boolean;

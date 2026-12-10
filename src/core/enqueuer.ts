@@ -13,6 +13,7 @@ import { ClanLog } from './clan-log.js';
 import { ClanWarLog } from './clan-war-log.js';
 import { DonationLog } from './donation-log.js';
 import { FlagAlertLog } from './flag-alert-log.js';
+import { NewFlagsLog } from './new-flags-log.js';
 import { LastSeenLog } from './last-seen-log.js';
 import { RankedBattleLog } from './ranked-battle-log.js';
 import { LegendBattlesLog } from './legend-battles-log.js';
@@ -28,6 +29,7 @@ export class Enqueuer {
   private queue = new Queue();
 
   public flagAlertLog = new FlagAlertLog(this);
+  private newFlagsLog = new NewFlagsLog(this);
   private watching = false;
 
   private autoBoardLog = new AutoBoardLog(this);
@@ -182,10 +184,10 @@ export class Enqueuer {
     this.watchNewFlags();
   }
 
-  /** Every new flag, from the bot, the dashboard or an auto strike rule, for the flag alert log. */
+  /** Every new flag, from the bot, the dashboard or an auto strike rule, for the new flags log. */
   private watchNewFlags() {
     this.client.changeStreams.on<FlagsEntity>(Collections.FLAGS, (change) => {
-      if (change.operationType === 'insert') this.flagAlertLog.queueNewFlag(change.fullDocument);
+      if (change.operationType === 'insert') this.newFlagsLog.queue(change.fullDocument);
     });
   }
 

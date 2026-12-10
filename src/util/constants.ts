@@ -212,6 +212,7 @@ export const enum Settings {
   DISPLAY_CLAN_TAG = 'displayClanTag',
   ROLE_REPLACEMENT_LABELS = 'roleReplacementLabels',
   ROSTER_CHANGELOG = 'rosterChangeLog',
+  NEW_FLAGS_LOG = 'newFlagsLog',
   REMINDER_EXCLUSION = 'reminderExclusion',
   WELCOME_LOG = 'welcomeLog',
   DEPLOYMENT_WEBHOOK_URL = 'deploymentWebhook',
