@@ -3,11 +3,9 @@ import { ClanLogsEntity, ClanLogType } from '@app/entities';
 import { APIPlayer, ArmyLinkUnit, parseArmyLink } from 'clashofclans.js';
 import {
   ActionRowBuilder,
-  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   Collection,
-  MediaGalleryBuilder,
   MessageFlags,
   PermissionsString,
   WebhookClient
@@ -16,6 +14,7 @@ import { ObjectId, WithId } from 'mongodb';
 import { api, encode } from '../api/axios.js';
 import {
   BattleCardUnit,
+  cardGallery,
   createLegendBattleCard,
   LegendBattleCardPayload,
   legendBattleCardURL
@@ -69,16 +68,12 @@ export class LegendBattlesLog extends RootLog {
 
   public override async handleMessage(cache: Cache, webhook: WebhookClient, { card }: Feed) {
     try {
+      const { gallery, files } = cardGallery([card]);
       await this.sendMessage(cache, webhook, {
         flags: MessageFlags.IsComponentsV2,
         withComponents: true,
-        components: [
-          new MediaGalleryBuilder().addItems((item) =>
-            item.setURL('url' in card ? card.url : `attachment://${card.name}`)
-          ),
-          buttons(card.battle)
-        ],
-        files: 'file' in card ? [new AttachmentBuilder(card.file, { name: card.name })] : [],
+        components: [gallery, buttons(card.battle)],
+        files,
         threadId: cache.threadId
       });
     } catch (error) {
@@ -110,8 +105,11 @@ export class LegendBattlesLog extends RootLog {
       const url = legendBattleCardURL(payload);
       if (url) return { battle, url };
 
-      const file = await createLegendBattleCard(payload);
-      return { battle, file, name: `legend-battle-${battle.battleHash.slice(0, 12)}.jpeg` };
+      const card = await createLegendBattleCard(
+        payload,
+        `legend-battle-${battle.battleHash.slice(0, 12)}`
+      );
+      return { battle, ...card };
     } catch (error) {
       this.client.logger.error(`${error.toString()} {${battle.player.tag}}`, {
         label: LegendBattlesLog.name

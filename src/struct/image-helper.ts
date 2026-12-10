@@ -1,5 +1,6 @@
 import { BattlesPerWeek, WAR_LEAGUE_MAP } from '@app/constants';
 import { APIPlayer } from 'clashofclans.js';
+import { AttachmentBuilder, MediaGalleryBuilder, MediaGalleryItemBuilder } from 'discord.js';
 import moment from 'moment';
 import { createHmac } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
@@ -10,6 +11,29 @@ import { Util } from '../util/toolkit.js';
 
 // Discord rejects a media URL longer than this.
 const MAX_MEDIA_URL = 2048;
+
+const ACCEPT_CARD = 'image/webp, image/jpeg';
+
+/** The attachment name for a card, by the format image-service sent, so either side can deploy first. */
+const cardFileName = (res: Response, name: string) =>
+  `${name}.${res.headers.get('content-type') === 'image/webp' ? 'webp' : 'jpeg'}`;
+
+/** Fetches a card from image-service as WebP, POSTing `body` when there is one. */
+export const fetchCard = async (path: string, name: string, body?: object) => {
+  const res = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL}/${path}`, {
+    method: body ? 'POST' : 'GET',
+    headers: body
+      ? { 'Content-Type': 'application/json', 'Accept': ACCEPT_CARD }
+      : { Accept: ACCEPT_CARD },
+    body: body && JSON.stringify(body)
+  });
+  const file = cardFileName(res, name);
+  return {
+    file: Buffer.from(await res.arrayBuffer()),
+    name: file,
+    attachmentKey: `attachment://${file}`
+  };
+};
 
 function formatNumber(num: number) {
   return `${num > 0 ? '+' : ''}${num.toFixed(0)}`;
@@ -58,39 +82,27 @@ export const createLegendGraph = async ({
   prevFinalTrophies: number | string;
   stats?: LegendCardStats;
 }) => {
-  const arrayBuffer = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL}/legends/graph`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      datasets,
-      labels,
-      name: data.name,
-      avgNetGain: formatNumber(season.avgGain),
-      avgOffense: formatNumber(season.avgOffense),
-      avgDefense: formatNumber(season.avgDefense),
-      prevAvgNetGain: lastSeason ? formatNumber(lastSeason.avgGain) : '',
-      prevAvgOffense: lastSeason ? formatNumber(lastSeason.avgOffense) : '',
-      prevAvgDefense: lastSeason ? formatNumber(lastSeason.avgDefense) : '',
-      townHall: data.townHallLevel.toString(),
-      prevFinalTrophies,
-      prevSeason: lastSeason
-        ? moment.utc(Util.getLeagueSeasonById(lastSeason._id).startTime).format('D MMM')
-        : '',
-      currentTrophies: data.trophies.toFixed(0),
-      clanName: data.clan?.name,
-      clanBadgeURL: data.clan?.badgeUrls.large,
-      season: `${moment.utc(seasonStart).format('D MMM')} – ${moment.utc(seasonEnd).format('D MMM YYYY')}`,
-      ...stats
-    })
-  }).then((res) => res.arrayBuffer());
-
-  return {
-    file: Buffer.from(arrayBuffer),
-    name: 'legend-rank-card.jpeg' as const,
-    attachmentKey: 'attachment://legend-rank-card.jpeg' as const
-  };
+  return fetchCard('legends/graph', 'legend-rank-card', {
+    datasets,
+    labels,
+    name: data.name,
+    avgNetGain: formatNumber(season.avgGain),
+    avgOffense: formatNumber(season.avgOffense),
+    avgDefense: formatNumber(season.avgDefense),
+    prevAvgNetGain: lastSeason ? formatNumber(lastSeason.avgGain) : '',
+    prevAvgOffense: lastSeason ? formatNumber(lastSeason.avgOffense) : '',
+    prevAvgDefense: lastSeason ? formatNumber(lastSeason.avgDefense) : '',
+    townHall: data.townHallLevel.toString(),
+    prevFinalTrophies,
+    prevSeason: lastSeason
+      ? moment.utc(Util.getLeagueSeasonById(lastSeason._id).startTime).format('D MMM')
+      : '',
+    currentTrophies: data.trophies.toFixed(0),
+    clanName: data.clan?.name,
+    clanBadgeURL: data.clan?.badgeUrls.large,
+    season: `${moment.utc(seasonStart).format('D MMM')} – ${moment.utc(seasonEnd).format('D MMM YYYY')}`,
+    ...stats
+  });
 };
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -148,41 +160,31 @@ export const createRankedGraph = async ({
   const lastAttacks = lastDays.reduce((sum, day) => sum + day.attacks, 0);
   const lastOffense = lastDays.reduce((sum, day) => sum + day.offense, 0);
 
-  const arrayBuffer = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL}/legends/ranked-graph`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: player.name,
-      townHall: player.townHallLevel.toString(),
-      clanName: player.clan?.name,
-      clanBadgeURL: player.clan?.badgeUrls.large,
-      league: { id: league.id, name: league.name, iconUrl: league.iconUrls.large },
-      weekStart: weekStart.toISOString(),
-      trophies: tournament.member.leagueTrophies,
-      rank: tournament.rank,
-      promotion: tournament.promotionZone,
-      demotion: tournament.demotionZone,
-      attacksAllowed: BattlesPerWeek[leagueId] ?? 0,
-      members: tournament.members,
-      days: rankedDays(tournament, weekStart),
-      lastWeek: lastDays.length
-        ? {
-            days: lastDays.map((day) => day.offense + day.defense),
-            perAttack: lastAttacks ? Math.round(lastOffense / lastAttacks) : undefined
-          }
-        : undefined,
-      attackStars: starCounts(tournament.battles.filter((b) => b.isAttack)),
-      defenseStars: starCounts(tournament.battles.filter((b) => !b.isAttack)),
-      defenseWins: tournament.member.defenseWinCount,
-      mostUsed
-    })
-  }).then((res) => res.arrayBuffer());
-
-  return {
-    file: Buffer.from(arrayBuffer),
-    name: 'ranked-week-card.jpeg' as const,
-    attachmentKey: 'attachment://ranked-week-card.jpeg' as const
-  };
+  return fetchCard('legends/ranked-graph', 'ranked-week-card', {
+    name: player.name,
+    townHall: player.townHallLevel.toString(),
+    clanName: player.clan?.name,
+    clanBadgeURL: player.clan?.badgeUrls.large,
+    league: { id: league.id, name: league.name, iconUrl: league.iconUrls.large },
+    weekStart: weekStart.toISOString(),
+    trophies: tournament.member.leagueTrophies,
+    rank: tournament.rank,
+    promotion: tournament.promotionZone,
+    demotion: tournament.demotionZone,
+    attacksAllowed: BattlesPerWeek[leagueId] ?? 0,
+    members: tournament.members,
+    days: rankedDays(tournament, weekStart),
+    lastWeek: lastDays.length
+      ? {
+          days: lastDays.map((day) => day.offense + day.defense),
+          perAttack: lastAttacks ? Math.round(lastOffense / lastAttacks) : undefined
+        }
+      : undefined,
+    attackStars: starCounts(tournament.battles.filter((b) => b.isAttack)),
+    defenseStars: starCounts(tournament.battles.filter((b) => !b.isAttack)),
+    defenseWins: tournament.member.defenseWinCount,
+    mostUsed
+  });
 };
 
 export const getCWLSummaryImage = async ({
@@ -202,26 +204,14 @@ export const getCWLSummaryImage = async ({
   activeRounds: number;
   totalRounds: number;
 }) => {
-  const arrayBuffer = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL}/wars/cwl-ranks`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      ranks,
-      rankIndex,
-      season,
-      medals,
-      leagueName: WAR_LEAGUE_MAP[leagueId],
-      rounds: `${activeRounds}/${totalRounds}`
-    })
-  }).then((res) => res.arrayBuffer());
-
-  return {
-    file: Buffer.from(arrayBuffer),
-    name: 'clan-war-league-ranking.jpeg' as const,
-    attachmentKey: 'attachment://clan-war-league-ranking.jpeg' as const
-  };
+  return fetchCard('wars/cwl-ranks', 'clan-war-league-ranking', {
+    ranks,
+    rankIndex,
+    season,
+    medals,
+    leagueName: WAR_LEAGUE_MAP[leagueId],
+    rounds: `${activeRounds}/${totalRounds}`
+  });
 };
 
 export const createTrophyThresholdsGraph = async ({
@@ -233,39 +223,17 @@ export const createTrophyThresholdsGraph = async ({
   labels: string[];
   title: string;
 }) => {
-  const arrayBuffer = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL!}/clans/activity`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      labels: labels,
-      datasets,
-      offset: 0,
-      unit: 'day',
-      title
-    })
-  }).then((res) => res.arrayBuffer());
-
-  return {
-    file: Buffer.from(arrayBuffer),
-    name: 'legend-ranking-threshold.jpeg' as const,
-    attachmentKey: 'attachment://legend-ranking-threshold.jpeg' as const
-  };
+  return fetchCard('clans/activity', 'legend-ranking-threshold', {
+    labels: labels,
+    datasets,
+    offset: 0,
+    unit: 'day',
+    title
+  });
 };
 
 export const createTripleRateCard = async (data: LegendTripleRatesDto) => {
-  const arrayBuffer = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL!}/legends/triple-rate`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data)
-  }).then((res) => res.arrayBuffer());
-
-  return {
-    file: Buffer.from(arrayBuffer),
-    name: 'legend-triple-rate.jpeg' as const,
-    attachmentKey: 'attachment://legend-triple-rate.jpeg' as const
-  };
+  return fetchCard('legends/triple-rate', 'legend-triple-rate', data);
 };
 
 export interface BattleCardUnit {
@@ -307,7 +275,7 @@ const signedCardURL = (path: string, payload: object) => {
 
   const signed = `v1.${deflateRawSync(JSON.stringify(payload), { level: 9 }).toString('base64url')}`;
   const signature = createHmac('sha256', secret).update(signed).digest('base64url').slice(0, 22);
-  const url = `${process.env.IMAGE_GEN_API_BASE_URL!}/${path}/${signed}.${signature}.jpeg`;
+  const url = `${process.env.IMAGE_GEN_API_BASE_URL!}/${path}/${signed}.${signature}.webp`;
   return url.length <= MAX_MEDIA_URL ? url : null;
 };
 
@@ -336,13 +304,42 @@ export interface RaidPerformanceCardPayload {
 export const raidPerformanceCardURL = (payload: RaidPerformanceCardPayload) =>
   signedCardURL('capital/raid-performance-card', payload);
 
-export const createLegendBattleCard = async (payload: LegendBattleCardPayload) => {
+/** A card Discord fetches from a signed URL, or one to upload when there's no URL. */
+export type CardImage = { url: string } | { file: Buffer; name: string };
+
+/** The raid medals or trophies card, as a signed URL, or uploaded when card URLs are off. */
+export const raidCard = async (
+  kind: 'medals' | 'trophies',
+  name: string,
+  payload: Record<string, string>
+): Promise<CardImage> => {
+  const path = `capital/raid-${kind}-card`;
+  const url = signedCardURL(path, payload);
+  if (url) return { url };
+
+  const card = await fetchCard(`${path}?${new URLSearchParams(payload).toString()}`, name);
+  return { file: card.file, name: card.name };
+};
+
+/** A media gallery of cards, and the files for those that must be uploaded. */
+export const cardGallery = (cards: CardImage[]) => ({
+  gallery: new MediaGalleryBuilder().addItems(
+    cards.map((card) =>
+      new MediaGalleryItemBuilder().setURL('url' in card ? card.url : `attachment://${card.name}`)
+    )
+  ),
+  files: cards.flatMap((card) =>
+    'file' in card ? [new AttachmentBuilder(card.file, { name: card.name })] : []
+  )
+});
+
+export const createLegendBattleCard = async (payload: LegendBattleCardPayload, name: string) => {
   const res = await fetch(`${process.env.IMAGE_GEN_API_BASE_URL!}/legends/battle-card`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', 'Accept': ACCEPT_CARD },
     body: JSON.stringify(payload),
     signal: AbortSignal.timeout(15_000)
   });
   if (!res.ok) throw new Error(`Battle card failed with ${res.status}`);
-  return Buffer.from(await res.arrayBuffer());
+  return { file: Buffer.from(await res.arrayBuffer()), name: cardFileName(res, name) };
 };
