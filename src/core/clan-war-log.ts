@@ -92,7 +92,12 @@ export class ClanWarLog extends RootLog {
       if (!isEnabled && !data.remaining.length) return null;
 
       const embed = this.getRemaining(data);
-      return this.send(cache, webhook, { embeds: [embed], threadId: cache.threadId });
+      if (cache.color) embed.setColor(cache.color);
+      return this.send(cache, webhook, {
+        content: this.roleMention(cache),
+        embeds: [embed],
+        threadId: cache.threadId
+      });
     }
 
     // LINEUP CHANGE LOG
@@ -101,7 +106,12 @@ export class ClanWarLog extends RootLog {
       cache.logType === ClanLogType.CWL_LINEUP_CHANGE_LOG
     ) {
       const embed = this.getLineupChangeEmbed(data);
-      return this.send(cache, webhook, { embeds: [embed], threadId: cache.threadId });
+      if (cache.color) embed.setColor(cache.color);
+      return this.send(cache, webhook, {
+        content: this.roleMention(cache),
+        embeds: [embed],
+        threadId: cache.threadId
+      });
     }
 
     // WAR ATTACK LOG
@@ -143,6 +153,10 @@ export class ClanWarLog extends RootLog {
     });
 
     return this.mutate(cache, data, msg);
+  }
+
+  private roleMention(cache: Cache) {
+    return cache.role ? `<@&${cache.role}>` : undefined;
   }
 
   private async send(cache: Cache, webhook: WebhookClient, payload: WebhookMessageCreateOptions) {
@@ -683,6 +697,8 @@ export class ClanWarLog extends RootLog {
       channel: data.channelId,
       message: data.messageId,
       tag: data.clanTag,
+      role: data.roleId,
+      color: data.color ?? undefined,
       deepLink: data.deepLink,
       logType: data.logType,
       retries: 0,
