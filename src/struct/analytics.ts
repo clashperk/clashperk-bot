@@ -45,6 +45,7 @@ interface AnalyticsEntity {
   guildId: string;
   guildName: string | '_unknown' | '_dm';
   guildLocale: string | null;
+  channelId: string;
 
   isCommand: boolean;
   isUserInstalled: boolean;
