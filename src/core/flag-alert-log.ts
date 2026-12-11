@@ -17,6 +17,7 @@ import {
 import { ObjectId } from 'mongodb';
 import { Client } from '../struct/client.js';
 import { HOME_BASE_LEAGUES, TOWN_HALLS } from '../util/emojis.js';
+import { feedClanBadge } from '../util/helper.js';
 import { Util } from '../util/toolkit.js';
 import { Enqueuer } from './enqueuer.js';
 import { flagSourceText } from '../helper/flags.helper.js';
@@ -181,7 +182,7 @@ export class FlagAlertLog {
     if (!res.ok) return null;
 
     embed.setTitle(`\u200e${player.name} (${player.tag})`);
-    embed.setFooter({ text: `Joined ${data.clan.name}`, iconURL: data.clan.badge });
+    embed.setFooter({ text: `Joined ${data.clan.name}`, iconURL: feedClanBadge(data.clan) });
 
     const user = await this.client.users.fetch(flag.user, { cache: false }).catch(() => null);
 
@@ -271,7 +272,8 @@ interface Feed {
   clan: {
     tag: string;
     name: string;
-    badge: string;
+    badge?: string;
+    badgeUrl?: string;
   };
   members: Member[];
 }

@@ -32,13 +32,16 @@ import {
   RED_NUMBERS,
   TOWN_HALLS
 } from '../util/emojis.js';
-import { unitsFlatten } from '../util/helper.js';
+import { feedClanBadge, unitsFlatten } from '../util/helper.js';
 import { Util } from '../util/toolkit.js';
 import { RAW_RUSHED_UNITS } from '../util/troops.js';
 import { Enqueuer } from './enqueuer.js';
 import { RootLog } from './root-log.js';
 
 const POSTED_AT_INTERVAL = 5 * 60 * 1000;
+
+/** `clan.members`, or the full `memberList` that workers before the trim sent instead. */
+const memberCount = (data: Feed) => data.clan.members ?? data.memberList?.length ?? 0;
 
 const COLOR_MAPS: { [key: string]: number } = {
   [LogActions.NAME_CHANGE]: COLOR_CODES.PEACH,
@@ -156,23 +159,23 @@ export class ClanLog extends RootLog {
 
     if (member.op === LogActions.NAME_CHANGE) {
       embed.setDescription(`Name changed from **${member.name}**`);
-      embed.setFooter({ text: `${data.clan.name}`, iconURL: data.clan.badge });
+      embed.setFooter({ text: `${data.clan.name}`, iconURL: feedClanBadge(data.clan) });
     }
 
     if (member.op === LogActions.PROMOTED) {
-      embed.setFooter({ text: `${data.clan.name}`, iconURL: data.clan.badge });
+      embed.setFooter({ text: `${data.clan.name}`, iconURL: feedClanBadge(data.clan) });
       embed.setDescription(`Was Promoted to **${PLAYER_ROLES_MAP[member.role]}**`);
     }
 
     if (member.op === LogActions.DEMOTED) {
-      embed.setFooter({ text: `${data.clan.name}`, iconURL: data.clan.badge });
+      embed.setFooter({ text: `${data.clan.name}`, iconURL: feedClanBadge(data.clan) });
       embed.setDescription(`Was Demoted to **${PLAYER_ROLES_MAP[member.role]}**`);
     }
 
     if (member.op === LogActions.TOWN_HALL_UPGRADE) {
       if (cache.role) content = `<@&${cache.role}>`;
       this.setTownHallThumbnail(embed, player.townHallLevel);
-      embed.setFooter({ text: `${data.clan.name}`, iconURL: data.clan.badge });
+      embed.setFooter({ text: `${data.clan.name}`, iconURL: feedClanBadge(data.clan) });
       embed.setDescription(
         `Town Hall was upgraded to ${player.townHallLevel} with ${this.remainingUpgrades(player)}% remaining troop upgrades.`
       );
@@ -180,7 +183,7 @@ export class ClanLog extends RootLog {
 
     if (member.op === LogActions.WAR_PREF_CHANGE && player.warPreference) {
       this.setTownHallThumbnail(embed, player.townHallLevel);
-      embed.setFooter({ text: `${data.clan.name}`, iconURL: data.clan.badge });
+      embed.setFooter({ text: `${data.clan.name}`, iconURL: feedClanBadge(data.clan) });
       if (player.warPreference === 'in') {
         embed.setDescription(`**Opted in** for clan wars.`);
         embed.setColor(COLOR_CODES.DARK_GREEN);
@@ -192,14 +195,14 @@ export class ClanLog extends RootLog {
     }
 
     if (member.op === LogActions.CAPITAL_GOLD_CONTRIBUTION) {
-      embed.setFooter({ text: `${data.clan.name}`, iconURL: data.clan.badgeUrl });
+      embed.setFooter({ text: `${data.clan.name}`, iconURL: feedClanBadge(data.clan) });
       embed.setDescription(
         `${EMOJIS.CAPITAL_GOLD} Contributed **${member.contributed.toLocaleString()}** Capital Gold`
       );
     }
 
     if (member.op === LogActions.CAPITAL_GOLD_RAID) {
-      embed.setFooter({ text: `${data.clan.name}`, iconURL: data.clan.badgeUrl });
+      embed.setFooter({ text: `${data.clan.name}`, iconURL: feedClanBadge(data.clan) });
       embed.setDescription(
         `${EMOJIS.CAPITAL_RAID} Raided **${member.looted.toLocaleString()}** Capital Gold (${member.attacks}/${member.attackLimit})`
       );
@@ -208,13 +211,13 @@ export class ClanLog extends RootLog {
     if (member.op === LogActions.LEFT) {
       if (player.clan && player.clan.tag !== data.clan.tag) {
         embed.setFooter({
-          text: `Left ${data.clan.name} [${data.memberList.length}/50] \nJoined ${player.clan.name}`,
-          iconURL: data.clan.badge
+          text: `Left ${data.clan.name} [${memberCount(data)}/50] \nJoined ${player.clan.name}`,
+          iconURL: feedClanBadge(data.clan)
         });
       } else {
         embed.setFooter({
-          text: `Left ${data.clan.name} [${data.memberList.length}/50]`,
-          iconURL: data.clan.badge
+          text: `Left ${data.clan.name} [${memberCount(data)}/50]`,
+          iconURL: feedClanBadge(data.clan)
         });
       }
 
@@ -232,8 +235,8 @@ export class ClanLog extends RootLog {
 
     if (member.op === LogActions.JOINED) {
       embed.setFooter({
-        text: `Joined ${data.clan.name} [${data.memberList.length}/50]`,
-        iconURL: data.clan.badge
+        text: `Joined ${data.clan.name} [${memberCount(data)}/50]`,
+        iconURL: feedClanBadge(data.clan)
       });
       const heroes = player.heroes.filter((hero) => hero.village === 'home');
       embed.setDescription(
@@ -278,7 +281,7 @@ export class ClanLog extends RootLog {
     const embed = new EmbedBuilder()
       .setColor(COLOR_CODES.CYAN)
       .setTitle(`\u200e${data.clan.name} (${data.clan.tag})`)
-      .setThumbnail(data.clan.badge);
+      .setThumbnail(feedClanBadge(data.clan) ?? null);
 
     if (data.type === LogActions.CLAN_LEVEL_UP) {
       embed.setDescription(`Clan leveled up to **${data.clan.level}**`);
@@ -334,8 +337,8 @@ export class ClanLog extends RootLog {
       .setURL(
         `https://link.clashofclans.com/en?action=OpenClanProfile&tag=${encodeURIComponent(data.clan.tag)}`
       )
-      .setThumbnail(data.clan.badgeUrl)
-      .setFooter({ text: `${data.clan.members}/50`, iconURL: data.clan.badgeUrl })
+      .setThumbnail(feedClanBadge(data.clan) ?? null)
+      .setFooter({ text: `${data.clan.members}/50`, iconURL: feedClanBadge(data.clan) })
       .setTimestamp()
       .setColor(COLOR_CODES.PURPLE);
 
@@ -551,10 +554,8 @@ interface Feed {
   clan: {
     tag: string;
     name: string;
-    /** @deprecated To be deprecated */
-    badge: string;
-    /** Only for DONATION_LOG */
-    badgeUrl: string;
+    badge?: string;
+    badgeUrl?: string;
     level: number;
     members: number;
     warLeague: { name: string; id: number };
@@ -564,11 +565,7 @@ interface Feed {
     capitalHallLevel: number;
   };
   members: Member[];
-  memberList: {
-    tag: string;
-    role: string;
-    clan: { tag: string };
-  }[];
+  memberList?: { tag: string }[];
   logType: string;
   type?: LogAction;
 }
