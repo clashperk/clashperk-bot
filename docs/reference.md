@@ -107,6 +107,16 @@ npm run knip
 5. Auto-login to Clash of Clans API
 6. On `clientReady`: initialize settings/subscribers, start job enqueuers (production only)
 
+### Clan events from the worker (`src/core/enqueuer.ts`)
+
+The tracking worker publishes each clan's events to its own Redis channel, `upstream_feed:{tag}`. Each bot process subscribes only to the clans of its own servers (`Enqueuer.cached`), about 2,000 per main-bot cluster, so it never receives other clans' events.
+
+- `cached` changes only through `setClans` and `removeClans`, which subscribe and unsubscribe in the same step, so the subscriptions always match it.
+- `init()` loads the clans and the log caches first. `broadcast()` then subscribes them all, in batches of 500.
+- `flush()` (maintenance) unsubscribes every channel. The next `init()` subscribes them again.
+- Every hour `reconcileClans()` reloads the list from `ClanStores`. That catches changes the change streams missed, and clans paused or gone inactive since they loaded. It logs `Clan feeds reconciled (+added -removed)` when anything changed.
+- node-redis subscribes every channel again by itself after a reconnect.
+
 ### Core Classes (`src/struct/`)
 
 | File | Purpose |
