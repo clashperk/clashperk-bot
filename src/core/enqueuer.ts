@@ -8,6 +8,7 @@ import {
 } from '@app/entities';
 import { captureException } from '@sentry/node';
 import { Collection } from 'discord.js';
+import { cluster } from 'radash';
 import { errorStack } from '../util/logger.js';
 import { Client } from '../struct/client.js';
 import { Queue } from '../struct/queue.js';
@@ -26,12 +27,17 @@ import { BATTLE_STREAM, LegendBattle, LegendBattlesLog } from './legend-battles-
 import { LegendLog } from './legend-log.js';
 import { MaintenanceLog } from './maintenance-log.js';
 
-const REDIS_PUB_SUB_CHANNEL = 'upstream_feed';
+const SUBSCRIBE_BATCH_SIZE = 500;
+const RECONCILE_INTERVAL_MS = 60 * 60 * 1000;
+
+/** The worker publishes each clan's events to its own channel, so a process receives only its clans. */
+const feedChannel = (tag: string) => `upstream_feed:${tag}`;
 
 export class Enqueuer {
   public cached = new Collection<string, Cached[]>();
 
   private paused = Boolean(false);
+  private subscribed = false;
   private queue = new Queue();
 
   public flagAlertLog = new FlagAlertLog(this);
@@ -65,74 +71,126 @@ export class Enqueuer {
     return this.paused;
   }
 
-  private async broadcast() {
-    await this.client.redis.subscriber.subscribe(REDIS_PUB_SUB_CHANNEL, async (message) => {
-      const data = JSON.parse(message);
+  private readonly onFeed = async (message: string) => {
+    const data = JSON.parse(message);
 
-      const clanTag = data.tag || data.clanTag;
-      if (this.paused || !this.cached.has(clanTag)) return;
+    const clanTag = data.tag || data.clanTag;
+    if (this.paused || !this.cached.has(clanTag)) return;
 
-      if (this.queue.remaining >= 2000) {
-        this.client.logger.warn(
-          `Queue is full (${this.queue.remaining}), skipping log processing...`,
-          {
-            label: 'Enqueuer'
-          }
-        );
-        return;
-      }
-
-      await this.queue.wait();
-      try {
-        switch (data.op) {
-          case Flags.DONATION_LOG:
-            break;
-          case Flags.CLAN_FEED_LOG:
-            await Promise.all([
-              this.flagAlertLog.exec(data.tag, data),
-              this.clanLog.exec(data.tag, data)
-            ]);
-            this.client.rolesManager.exec(data.tag, data);
-            break;
-          case Flags.CLAN_EMBED_LOG:
-            break;
-          case Flags.CLAN_GAMES_LOG:
-            await this.clanGamesLog.exec(data.tag, data);
-            break;
-          case Flags.CLAN_EVENT_LOG:
-            await this.clanLog.exec(data.tag, data);
-            break;
-          case Flags.TOWN_HALL_LOG:
-            await this.clanLog.exec(data.tag, data);
-            break;
-          case Flags.PLAYER_FEED_LOG:
-            await this.clanLog.exec(data.tag, data);
-            break;
-          case Flags.CLAN_WAR_LOG:
-            await this.clanWarLog.exec(data.clan.tag, data);
-            this.client.rolesManager.exec(data.tag, data);
-            break;
-          case Flags.DONATION_LOG_V2:
-            await this.clanLog.exec(data.clan.tag, data);
-            break;
-          case Flags.CAPITAL_LOG:
-            await this.clanLog.exec(data.tag, data);
-            break;
-          default:
-            break;
+    if (this.queue.remaining >= 2000) {
+      this.client.logger.warn(
+        `Queue is full (${this.queue.remaining}), skipping log processing...`,
+        {
+          label: 'Enqueuer'
         }
-      } catch (error) {
-        console.error(errorStack(error));
-        captureException(error);
-      } finally {
-        this.queue.shift();
-      }
-    });
+      );
+      return;
+    }
 
+    await this.queue.wait();
+    try {
+      switch (data.op) {
+        case Flags.DONATION_LOG:
+          break;
+        case Flags.CLAN_FEED_LOG:
+          await Promise.all([
+            this.flagAlertLog.exec(data.tag, data),
+            this.clanLog.exec(data.tag, data)
+          ]);
+          this.client.rolesManager.exec(data.tag, data);
+          break;
+        case Flags.CLAN_EMBED_LOG:
+          break;
+        case Flags.CLAN_GAMES_LOG:
+          await this.clanGamesLog.exec(data.tag, data);
+          break;
+        case Flags.CLAN_EVENT_LOG:
+          await this.clanLog.exec(data.tag, data);
+          break;
+        case Flags.TOWN_HALL_LOG:
+          await this.clanLog.exec(data.tag, data);
+          break;
+        case Flags.PLAYER_FEED_LOG:
+          await this.clanLog.exec(data.tag, data);
+          break;
+        case Flags.CLAN_WAR_LOG:
+          await this.clanWarLog.exec(data.clan.tag, data);
+          this.client.rolesManager.exec(data.tag, data);
+          break;
+        case Flags.DONATION_LOG_V2:
+          await this.clanLog.exec(data.clan.tag, data);
+          break;
+        case Flags.CAPITAL_LOG:
+          await this.clanLog.exec(data.tag, data);
+          break;
+        default:
+          break;
+      }
+    } catch (error) {
+      console.error(errorStack(error));
+      captureException(error);
+    } finally {
+      this.queue.shift();
+    }
+  };
+
+  private async broadcast() {
+    this.subscribed = true;
+    await this.subscribeFeeds([...this.cached.keys()]);
     return this.client.redis.publisher.publish('connect', JSON.stringify({}));
   }
 
+  private async subscribeFeeds(tags: string[]) {
+    if (!this.subscribed) return;
+    for (const batch of cluster(tags, SUBSCRIBE_BATCH_SIZE)) {
+      await this.client.redis.subscriber.subscribe(batch.map(feedChannel), this.onFeed);
+    }
+  }
+
+  private async unsubscribeFeeds(tags: string[]) {
+    if (!this.subscribed) return;
+    for (const batch of cluster(tags, SUBSCRIBE_BATCH_SIZE)) {
+      await this.client.redis.subscriber.unsubscribe(batch.map(feedChannel), this.onFeed);
+    }
+  }
+
+  /** The only writes to `cached`, so the feed subscriptions always match it. */
+  private async setClans(clans: Map<string, Cached[]>) {
+    const added = [...clans.keys()].filter((tag) => !this.cached.has(tag));
+    for (const [tag, list] of clans) this.cached.set(tag, list);
+    await this.subscribeFeeds(added);
+  }
+
+  private async removeClans(tags: string[]) {
+    const removed = tags.filter((tag) => this.cached.delete(tag));
+    await this.unsubscribeFeeds(removed);
+  }
+
+  /** Loads one clan, or all of them, and drops what no longer matches. */
   private async _loadClans(tag?: string) {
+    // Taken before the query, so a clan added while it runs isn't dropped as stale.
+    const known = tag ? [tag] : [...this.cached.keys()];
+    const fresh = await this.queryClans(tag);
+    await this.removeClans(known.filter((t) => !fresh.has(t)));
+    await this.setClans(fresh);
+  }
+
+  /** Catches what the change streams missed, and clans paused or gone inactive since they loaded. */
+  private async reconcileClans() {
+    if (!this.subscribed) return;
+    const before = new Set(this.cached.keys());
+    await this._loadClans();
+
+    const added = [...this.cached.keys()].filter((tag) => !before.has(tag)).length;
+    const removed = [...before].filter((tag) => !this.cached.has(tag)).length;
+    if (added || removed) {
+      this.client.logger.info(`Clan feeds reconciled (+${added} -${removed})`, {
+        label: 'Enqueuer'
+      });
+    }
+  }
+
+  private async queryClans(tag?: string) {
     const result = await this.client.db
       .collection(Collections.CLAN_STORES)
       .aggregate<AggregatedResult>([
@@ -159,7 +217,7 @@ export class Enqueuer {
       ])
       .toArray();
 
-    for (const { _id, clans } of result) this.cached.set(_id, clans);
+    return new Map(result.map(({ _id, clans }) => [_id, clans]));
   }
 
   public async init() {
@@ -191,6 +249,9 @@ export class Enqueuer {
     this.watchBattles();
     this.watchFlagAlertLogs();
     this.watchNewFlags();
+    setInterval(() => {
+      this.reconcileClans().catch((error) => captureException(error));
+    }, RECONCILE_INTERVAL_MS).unref();
   }
 
   /** Each battle radar sends goes to the log of its type. */
@@ -274,7 +335,7 @@ export class Enqueuer {
       await this._loadClans(data.tag);
       await this.client.redis.publisher.publish('clan_added', JSON.stringify({ tag: data.tag }));
     } else {
-      this.cached.delete(data.tag);
+      await this.removeClans([data.tag]);
     }
   }
 
@@ -298,7 +359,7 @@ export class Enqueuer {
     for (const log of logs) this.deleteLog(log._id.toHexString());
 
     if (!clans.length) {
-      this.cached.delete(data.tag);
+      await this.removeClans([data.tag]);
       await this.client.redis.publisher.publish('clan_removed', JSON.stringify(data));
     } else {
       await this._loadClans(data.tag);
@@ -359,7 +420,8 @@ export class Enqueuer {
     this.rankedBattlesLog.cached.clear();
     this.rankedBattleLog.cached.clear();
 
-    await this.client.redis.subscriber.unsubscribe(REDIS_PUB_SUB_CHANNEL);
+    await this.unsubscribeFeeds([...this.cached.keys()]);
+    this.subscribed = false;
   }
 }
 
