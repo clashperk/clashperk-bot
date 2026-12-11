@@ -530,6 +530,8 @@ Three optional log channels per panel, configured in the **Logging** dashboard s
 | Status change | `statusChange`  | Ticket opened / closed / slept / reopened / claimed / unclaimed. `By: ClashPerk` for auto-sleep and deleted channels |
 | Ticket close  | `ticketClose`   | Ticket closed by staff (transcript attached)                                                                         |
 
+Log messages show members as mentions but never ping them (`allowedMentions: { parse: [] }`). To log only opened tickets, set the Status change channel and leave Button click empty.
+
 ## Auto-sleep
 
 `autoSleepHours` on a type sets `autoSleepAt` on new tickets and a Redis key `ticket:autosleep:<channelId>` with that TTL. Each message from the creator pushes the key's expiry out (`resetAutoSleep`). To keep Redis off the path of every guild message, each cluster holds the channel IDs of its open auto-sleep tickets in memory (`autoSleepChannels`). It's loaded on ready and kept in step wherever the key is set or cleared, and `resetAutoSleep` only reaches Redis for those channels. Until the set has loaded, it looks up every channel. Every 5 minutes, each cluster sweeps due tickets in its own guilds. A ticket whose key is still alive gets its `autoSleepAt` moved to match. Otherwise it's slept with `sleepTicket(..., null)`, or closed with `markChannelDeleted` if its channel is gone.
