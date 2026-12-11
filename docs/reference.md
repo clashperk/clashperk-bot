@@ -121,7 +121,7 @@ npm run knip
 
 **Client intents:** `Guilds`, `GuildMembers`, `GuildWebhooks`, `GuildMessages`
 
-**Client cache:** Most caches disabled except messages/guild members/users (swept every 5 min)
+**Client cache:** Most caches disabled, messages included, so there's no message sweeper. Guild members and users are swept every 5 min
 
 ### Directory Map
 

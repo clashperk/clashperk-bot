@@ -140,12 +140,12 @@ export default class GuildCreateListener extends Listener {
 
   private async restore(guild: Guild) {
     const db = this.client.db.collection(Collections.CLAN_STORES);
+    // The enqueuer loads only unpaused clans, so resume them before adding.
+    await db.updateMany({ guild: guild.id }, { $set: { paused: false } });
 
     for await (const data of db.find({ guild: guild.id, active: true })) {
       this.client.enqueuer.add({ tag: data.tag, guild: guild.id });
     }
-
-    await db.updateMany({ guild: guild.id }, { $set: { paused: false } });
   }
 
   private async createCommands(guild: Guild) {
