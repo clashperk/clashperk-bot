@@ -55,6 +55,10 @@ const logGroups: { name: string; logs: LogMap }[] = [
       [ClanLogType.LEGEND_BATTLES_LOG]: {
         label: 'Legend Battles Log (NEW)',
         description: 'Each Legend League attack and defense, a few minutes after it'
+      },
+      [ClanLogType.RANKED_BATTLES_LOG]: {
+        label: 'Ranked Battles Log (NEW)',
+        description: 'Each ranked attack and defense, Electro League 31 to Legend League II'
       }
     }
   },

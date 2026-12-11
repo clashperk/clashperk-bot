@@ -1,5 +1,11 @@
 import { Collections, Flags, INACTIVE_GUILD_DURATION } from '@app/constants';
-import { ClanLogsEntity, ClanStoresEntity, FlagAlertLogsEntity, FlagsEntity } from '@app/entities';
+import {
+  ClanLogsEntity,
+  ClanLogType,
+  ClanStoresEntity,
+  FlagAlertLogsEntity,
+  FlagsEntity
+} from '@app/entities';
 import { captureException } from '@sentry/node';
 import { Collection } from 'discord.js';
 import { errorStack } from '../util/logger.js';
@@ -16,7 +22,7 @@ import { FlagAlertLog } from './flag-alert-log.js';
 import { NewFlagsLog } from './new-flags-log.js';
 import { LastSeenLog } from './last-seen-log.js';
 import { RankedBattleLog } from './ranked-battle-log.js';
-import { LegendBattlesLog } from './legend-battles-log.js';
+import { BATTLE_STREAM, LegendBattle, LegendBattlesLog } from './legend-battles-log.js';
 import { LegendLog } from './legend-log.js';
 import { MaintenanceLog } from './maintenance-log.js';
 
@@ -43,7 +49,8 @@ export class Enqueuer {
   private donationLog = new DonationLog(this);
   private lastSeenLog = new LastSeenLog(this);
   private legendLog = new LegendLog(this);
-  private legendBattlesLog = new LegendBattlesLog(this);
+  private legendBattlesLog = new LegendBattlesLog(this, ClanLogType.LEGEND_BATTLES_LOG);
+  private rankedBattlesLog = new LegendBattlesLog(this, ClanLogType.RANKED_BATTLES_LOG);
   private rankedBattleLog = new RankedBattleLog(this);
 
   public constructor(public readonly client: Client) {
@@ -170,6 +177,7 @@ export class Enqueuer {
     await this.clanLog.init();
     await this.legendLog.init();
     await this.legendBattlesLog.init();
+    await this.rankedBattlesLog.init();
 
     await this.autoBoardLog.init();
     await this.flagAlertLog.init();
@@ -180,8 +188,17 @@ export class Enqueuer {
     this.watching = true;
     this.watchClanLogs();
     this.watchClanStores();
+    this.watchBattles();
     this.watchFlagAlertLogs();
     this.watchNewFlags();
+  }
+
+  /** Each battle radar sends goes to the log of its type. */
+  private watchBattles() {
+    this.client.changeStreams.onStream(BATTLE_STREAM, ({ battle }) => {
+      const entry = JSON.parse(battle) as LegendBattle;
+      return (entry.type === 'ranked' ? this.rankedBattlesLog : this.legendBattlesLog).post(entry);
+    });
   }
 
   /** Every new flag, from the bot, the dashboard or an auto strike rule, for the new flags log. */
@@ -298,6 +315,7 @@ export class Enqueuer {
     this.lastSeenLog.delete(logId);
     this.legendLog.delete(logId);
     this.legendBattlesLog.delete(logId);
+    this.rankedBattlesLog.delete(logId);
     this.rankedBattleLog.delete(logId);
   }
 
@@ -312,6 +330,7 @@ export class Enqueuer {
       this.lastSeenLog.add(guildId),
       this.legendLog.add(guildId),
       this.legendBattlesLog.add(guildId),
+      this.rankedBattlesLog.add(guildId),
       this.rankedBattleLog.add(guildId)
     ]);
   }
@@ -337,6 +356,7 @@ export class Enqueuer {
     this.lastSeenLog.cached.clear();
     this.legendLog.cached.clear();
     this.legendBattlesLog.cached.clear();
+    this.rankedBattlesLog.cached.clear();
     this.rankedBattleLog.cached.clear();
 
     await this.client.redis.subscriber.unsubscribe(REDIS_PUB_SUB_CHANNEL);

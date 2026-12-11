@@ -1,4 +1,4 @@
-import { Collections } from '@app/constants';
+import { BattlesPerWeek, Collections } from '@app/constants';
 import { ClanLogsEntity, ClanLogType } from '@app/entities';
 import { APIPlayer, ArmyLinkUnit, parseArmyLink } from 'clashofclans.js';
 import {
@@ -12,6 +12,7 @@ import {
 } from 'discord.js';
 import { ObjectId, WithId } from 'mongodb';
 import { api, encode } from '../api/axios.js';
+import { getTournament, Tournament } from '../helper/legends.helper.js';
 import {
   BattleCardUnit,
   cardGallery,
@@ -28,13 +29,16 @@ import {
   SQUADS,
   SUPER_TROOPS
 } from '../util/emojis.js';
-import { Season } from '../util/toolkit.js';
+import { Season, Util } from '../util/toolkit.js';
 import { Enqueuer } from './enqueuer.js';
 import { RootLog } from './root-log.js';
 
-// radar's battle-logs appends each Legend League battle of a clan with this log here, once.
-const STREAM_KEY = 'legend-battles';
+// radar's battle-logs appends each legend or ranked battle of a clan with either log here, once.
+export const BATTLE_STREAM = 'legend-battles';
 const LEAGUE_TIER_ICONS = 'https://assets.clashperk.com/league_tiers';
+// The league group is a few minutes behind the battle log on about a third of ranked battles.
+const GROUP_RETRY_MS = 60_000;
+const GROUP_RETRIES = 5;
 // The game's order, which the bot's emoji maps follow: elixir, dark, super, siege, squads, then spells.
 const GAME_ORDER = new Map(
   [
@@ -50,10 +54,14 @@ const GAME_ORDER = new Map(
     .map((name, i) => [name, i])
 );
 
+/** The Legend or Ranked Battles Log: one card per battle of the clan's players. */
 export class LegendBattlesLog extends RootLog {
   declare public cached: Collection<string, Cache>;
 
-  public constructor(private enqueuer: Enqueuer) {
+  public constructor(
+    private enqueuer: Enqueuer,
+    private logType: ClanLogType.LEGEND_BATTLES_LOG | ClanLogType.RANKED_BATTLES_LOG
+  ) {
     super(enqueuer.client);
     this.client = enqueuer.client;
   }
@@ -78,13 +86,13 @@ export class LegendBattlesLog extends RootLog {
       });
     } catch (error) {
       this.client.logger.error(`${error.toString()} {${cache._id.toString()}}`, {
-        label: LegendBattlesLog.name
+        label: this.logType
       });
     }
   }
 
   /** One message per battle. The card is built once, then sent to every channel that logs this clan. */
-  private async post(battle: LegendBattle) {
+  public async post(battle: LegendBattle) {
     const clanTag = battle.clan.tag;
     if (!this.cached.some((cache) => cache.tag === clanTag)) return;
 
@@ -101,7 +109,8 @@ export class LegendBattlesLog extends RootLog {
           ? null
           : this.globalRank(battle.player.tag, battle.trophies).catch(() => null)
       ]);
-      const payload = cardPayload(battle, player, opponent, rank);
+      const week = battle.type === 'ranked' && player ? await rankedWeek(player, battle) : null;
+      const payload = { ...cardPayload(battle, player, opponent, rank), ...week };
       const url = legendBattleCardURL(payload);
       if (url) return { battle, url };
 
@@ -112,7 +121,7 @@ export class LegendBattlesLog extends RootLog {
       return { battle, ...card };
     } catch (error) {
       this.client.logger.error(`${error.toString()} {${battle.player.tag}}`, {
-        label: LegendBattlesLog.name
+        label: this.logType
       });
       return null;
     }
@@ -144,14 +153,10 @@ export class LegendBattlesLog extends RootLog {
   }
 
   public async init() {
-    this.client.changeStreams.onStream(STREAM_KEY, ({ battle }) =>
-      this.post(JSON.parse(battle) as LegendBattle)
-    );
-
     const guildIds = this.client.guilds.cache.map((guild) => guild.id);
     for await (const data of this.collection.find({
       guildId: { $in: guildIds },
-      logType: ClanLogType.LEGEND_BATTLES_LOG,
+      logType: this.logType,
       isEnabled: true
     })) {
       this.setCache(data);
@@ -161,7 +166,7 @@ export class LegendBattlesLog extends RootLog {
   public async add(guildId: string) {
     for await (const data of this.collection.find({
       guildId,
-      logType: ClanLogType.LEGEND_BATTLES_LOG,
+      logType: this.logType,
       isEnabled: true
     })) {
       this.setCache(data);
@@ -180,9 +185,65 @@ export class LegendBattlesLog extends RootLog {
   }
 }
 
-/** The labelled Legend League I, II or III icon. The game's own icons don't show the tier. */
+/** The week as of this ranked battle, and the group. Waits for the group to have it, else adds it on top. */
+async function rankedWeek(player: APIPlayer, battle: LegendBattle) {
+  let tournament: Tournament | null = null;
+  for (let attempt = 0; ; attempt++) {
+    tournament = (await getTournament(player).catch(() => null)) ?? tournament;
+    if ((tournament && groupBattle(tournament, battle)) || attempt === GROUP_RETRIES) break;
+    await Util.delay(GROUP_RETRY_MS);
+  }
+  if (!tournament) return null;
+
+  const { rank, total, isInPromotionZone, isInDemotionZone } = tournament;
+  const battles = battlesUpTo(tournament, battle);
+  const attacks = battles.filter((entry) => entry.isAttack);
+  const defenses = battles.filter((entry) => !entry.isAttack);
+  const sum = (list: typeof battles) =>
+    list.reduce((trophies, entry) => trophies + entry.trophyChange, 0);
+  return {
+    week: {
+      trophies: sum(battles),
+      offense: sum(attacks),
+      defense: sum(defenses),
+      attacks: attacks.length,
+      defenses: defenses.length,
+      battles: BattlesPerWeek[String(tournament.league?.id)] ?? 0
+    },
+    group: {
+      rank,
+      size: total,
+      zone: isInPromotionZone ? 'promotion' : isInDemotionZone ? 'demotion' : 'stay'
+    } satisfies LegendBattleCardPayload['group']
+  };
+}
+
+/** This battle in the group's log, the latest match when the same result happened twice. */
+function groupBattle(tournament: Tournament, battle: LegendBattle) {
+  return tournament.battles
+    .filter(
+      (entry) =>
+        entry.isAttack === battle.attack &&
+        entry.opponentTag === battle.opponent.tag &&
+        entry.stars === battle.stars &&
+        entry.destruction === battle.destruction
+    )
+    .at(-1);
+}
+
+/** The week's battles up to and including this one, or all of them plus this one when the group doesn't have it yet. */
+function battlesUpTo(tournament: Tournament, battle: LegendBattle) {
+  const match = groupBattle(tournament, battle);
+  if (!match) {
+    return [...tournament.battles, { isAttack: battle.attack, trophyChange: battle.trophyChange }];
+  }
+  return tournament.battles.filter((entry) => entry.ingestedAt <= match.ingestedAt);
+}
+
+/** The labelled tier icon for Legend League I to III and Electro League 31 to 33. */
 function legendTierIcon(tierName?: string) {
-  if (!tierName?.startsWith('Legend League')) return null;
+  if (!tierName?.startsWith('Legend League') && !tierName?.startsWith('Electro League'))
+    return null;
   return `${LEAGUE_TIER_ICONS}/${tierName.toLowerCase().replaceAll(' ', '_')}.webp`;
 }
 
@@ -226,7 +287,9 @@ function cardPayload(
         legendTierIcon(player?.leagueTier?.name) ?? player?.leagueTier?.iconUrls.small ?? null
     },
     clan: battle.clan,
-    day: battle.day,
+    day: battle.day ?? null,
+    week: null,
+    group: null,
     battle: {
       attack: battle.attack,
       stars: battle.stars,
@@ -286,7 +349,9 @@ const troopType = (en: ArmyLinkUnit): BattleCardUnit['type'] => {
 const armyUrl = (code: string) =>
   `https://link.clashofclans.com/en?action=CopyArmy&army=${encodeURIComponent(code)}`;
 
-type LegendBattle = {
+export type LegendBattle = {
+  /** Missing from older radar entries, which were all legend. */
+  type?: 'legend' | 'ranked';
   player: { tag: string; name: string };
   clan: { tag: string; name: string };
   opponent: { tag: string; name: string; townHallLevel: number };
@@ -298,7 +363,8 @@ type LegendBattle = {
   battleHash: string;
   endedAt: string;
   /** `offense` and `defense` are the trophies won on attacks and lost on defenses, missing from older radar entries. */
-  day: {
+  /** Legend battles only. A ranked battle's week comes from the league group. */
+  day?: {
     date: string;
     net: number;
     attacks: number;

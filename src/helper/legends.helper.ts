@@ -101,10 +101,7 @@ export const getTournament = async (
     name: player.name,
     opponentTag: log.opponentPlayerTag,
     tag: player.tag,
-    trophyChange: calculateTrophies(log.stars, log.destructionPercentage, {
-      isAttack: true,
-      isLegendLeague: false
-    }),
+    trophyChange: log.trophies,
     trophies: 0,
     ingestedAt: new Date(log.creationTime).toISOString()
   }));
@@ -123,10 +120,7 @@ export const getTournament = async (
     endTrophies: 0,
     opponentTag: log.opponentPlayerTag,
     tag: player.tag,
-    trophyChange: calculateTrophies(log.stars, log.destructionPercentage, {
-      isAttack: false,
-      isLegendLeague: false
-    }),
+    trophyChange: log.trophies,
     trophies: 0,
     ingestedAt: new Date(log.creationTime).toISOString()
   }));
