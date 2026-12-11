@@ -1409,7 +1409,11 @@ export default class TicketOpenCommand extends Command {
       )
     );
     await logChannel
-      .send({ components: [clickContainer], flags: MessageFlags.IsComponentsV2 })
+      .send({
+        components: [clickContainer],
+        flags: MessageFlags.IsComponentsV2,
+        allowedMentions: { parse: [] }
+      })
       .catch(() => null);
   }
 }
