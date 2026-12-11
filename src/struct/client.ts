@@ -144,10 +144,6 @@ export class Client extends DiscordClient<true> {
       }),
       sweepers: {
         ...Options.DefaultSweeperSettings,
-        messages: {
-          interval: 5 * 60,
-          lifetime: 10 * 60
-        },
         guildMembers: {
           interval: 5 * 60,
           filter: () => (member) =>
