@@ -35,6 +35,10 @@ export const dashboardRow = (...args: Parameters<typeof dashboardButton>) =>
   new ActionRowBuilder<ButtonBuilder>().addComponents(dashboardButton(...args));
 
 /** A mention, or nothing for a link without a Discord account. */
+/** The clan badge on a worker feed event: `badgeUrl`, or `badge` from workers before the trim. */
+export const feedClanBadge = (clan: { badge?: string; badgeUrl?: string }) =>
+  clan.badgeUrl ?? clan.badge;
+
 export const userMention = (userId?: string | null) =>
   userId && isDiscordId(userId) ? `<@${userId}>` : '';
 
