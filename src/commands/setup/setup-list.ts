@@ -6,12 +6,13 @@ import {
   ButtonStyle,
   CommandInteraction,
   EmbedBuilder,
+  embedLength,
   MessageFlags
 } from 'discord.js';
 import { WithId } from 'mongodb';
-import { cluster, title as toTitle } from 'radash';
+import { title as toTitle } from 'radash';
 import { Command } from '../../lib/handlers.js';
-import { logActionsMap } from './setup-clan-logs.js';
+import { logActionsMap, logGroups } from './setup-clan-logs.js';
 import { dashboardButton } from '../../util/helper.js';
 
 function title(str: string) {
@@ -59,7 +60,7 @@ export default class SetupListCommand extends Command {
       const embeds = await this.getFeatures(interaction, clans);
       if (!embeds.length) return interaction.editReply('No clans are linked.');
 
-      const [firstChunk, ...chunksGroup] = cluster(embeds, 5);
+      const [firstChunk, ...chunksGroup] = embedMessages(embeds);
       await interaction.editReply({ embeds: firstChunk });
 
       for (const chunks of chunksGroup) {
@@ -110,6 +111,7 @@ export default class SetupListCommand extends Command {
     return [embed];
   }
 
+  // One field per log group, listing only enabled logs, so new log types never reach Discord's 25-field cap.
   private async getFeatures(
     interaction: CommandInteraction<'cached'>,
     clans: WithId<ClanStoresEntity>[]
@@ -120,44 +122,46 @@ export default class SetupListCommand extends Command {
       .find({ guildId: interaction.guild.id, logType: { $in: logTypes } })
       .toArray();
 
-    const fetched = clans.map((clan) => {
-      const features = logs.filter((en) => en.clanTag === clan.tag);
-      const channels = clan.channels?.map((id) => `<#${id}>`) ?? [];
+    return clans.map((clan) => {
+      const enabled = new Map(
+        logs.filter((log) => log.clanTag === clan.tag).map((log) => [log.logType, log.channelId])
+      );
+      const channels = clan.channels?.filter(Boolean).map((id) => `<#${id}>`) ?? [];
 
-      return {
-        name: clan.name,
-        tag: clan.tag,
-        color: clan.color,
-        alias: clan.alias ? `(${clan.alias}) ` : '',
-        channels,
-        features: logTypes.map((logType) => {
-          const entry = features.find((en) => en.logType === logType);
-          return {
-            name: logActionsMap[logType].label || title(logType),
-            channel: entry && `<#${entry.channelId}>`
-          };
-        })
-      };
-    });
-
-    return fetched.map((clan) => {
-      const channels = clan.channels.filter((_) => _);
-
-      const embed = new EmbedBuilder();
-      embed.setAuthor({ name: `\u200e${clan.name} (${clan.tag})` });
-
+      const embed = new EmbedBuilder().setAuthor({ name: `\u200e${clan.name} (${clan.tag})` });
       if (clan.color) embed.setColor(clan.color);
       if (channels.length) embed.setDescription(channels.join(', '));
 
-      embed.addFields(
-        clan.features.map((record) => ({
-          name: record.name,
-          value: record.channel ?? `-`,
-          inline: true
-        }))
-      );
+      for (const group of logGroups) {
+        const lines = (Object.keys(group.logs) as ClanLogType[])
+          .filter((logType) => enabled.has(logType))
+          .map((logType) => {
+            const label = logActionsMap[logType].label || title(logType);
+            return `${label}: <#${enabled.get(logType)}>`;
+          });
+        if (lines.length) embed.addFields({ name: group.name, value: lines.join('\n') });
+      }
 
+      embed.setFooter({ text: `${enabled.size} of ${logTypes.length} logs enabled` });
       return embed;
     });
   }
+}
+
+// Discord allows 10 embeds and 6,000 characters across all embeds in one message.
+function embedMessages(embeds: EmbedBuilder[]) {
+  const messages: EmbedBuilder[][] = [];
+  let size = 0;
+  for (const embed of embeds) {
+    const length = embedLength(embed.data);
+    const last = messages.at(-1);
+    if (!last || last.length === 10 || size + length > 6000) {
+      messages.push([embed]);
+      size = length;
+    } else {
+      last.push(embed);
+      size += length;
+    }
+  }
+  return messages;
 }
