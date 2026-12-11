@@ -1,4 +1,4 @@
-import { Collections } from '@app/constants';
+import { BattlesPerWeek, Collections } from '@app/constants';
 import { ClanLogsEntity, ClanLogType } from '@app/entities';
 import { APIPlayer, ArmyLinkUnit, parseArmyLink } from 'clashofclans.js';
 import {
@@ -12,6 +12,7 @@ import {
 } from 'discord.js';
 import { ObjectId, WithId } from 'mongodb';
 import { api, encode } from '../api/axios.js';
+import { getTournament } from '../helper/legends.helper.js';
 import {
   BattleCardUnit,
   cardGallery,
@@ -32,8 +33,8 @@ import { Season } from '../util/toolkit.js';
 import { Enqueuer } from './enqueuer.js';
 import { RootLog } from './root-log.js';
 
-// radar's battle-logs appends each Legend League battle of a clan with this log here, once.
-const STREAM_KEY = 'legend-battles';
+// radar's battle-logs appends each legend or ranked battle of a clan with either log here, once.
+export const BATTLE_STREAM = 'legend-battles';
 const LEAGUE_TIER_ICONS = 'https://assets.clashperk.com/league_tiers';
 // The game's order, which the bot's emoji maps follow: elixir, dark, super, siege, squads, then spells.
 const GAME_ORDER = new Map(
@@ -50,10 +51,14 @@ const GAME_ORDER = new Map(
     .map((name, i) => [name, i])
 );
 
+/** The Legend or Ranked Battles Log: one card per battle of the clan's players. */
 export class LegendBattlesLog extends RootLog {
   declare public cached: Collection<string, Cache>;
 
-  public constructor(private enqueuer: Enqueuer) {
+  public constructor(
+    private enqueuer: Enqueuer,
+    private logType: ClanLogType.LEGEND_BATTLES_LOG | ClanLogType.RANKED_BATTLES_LOG
+  ) {
     super(enqueuer.client);
     this.client = enqueuer.client;
   }
@@ -78,13 +83,13 @@ export class LegendBattlesLog extends RootLog {
       });
     } catch (error) {
       this.client.logger.error(`${error.toString()} {${cache._id.toString()}}`, {
-        label: LegendBattlesLog.name
+        label: this.logType
       });
     }
   }
 
   /** One message per battle. The card is built once, then sent to every channel that logs this clan. */
-  private async post(battle: LegendBattle) {
+  public async post(battle: LegendBattle) {
     const clanTag = battle.clan.tag;
     if (!this.cached.some((cache) => cache.tag === clanTag)) return;
 
@@ -101,7 +106,8 @@ export class LegendBattlesLog extends RootLog {
           ? null
           : this.globalRank(battle.player.tag, battle.trophies).catch(() => null)
       ]);
-      const payload = cardPayload(battle, player, opponent, rank);
+      const week = battle.type === 'ranked' && player ? await rankedWeek(player) : null;
+      const payload = { ...cardPayload(battle, player, opponent, rank), ...week };
       const url = legendBattleCardURL(payload);
       if (url) return { battle, url };
 
@@ -112,7 +118,7 @@ export class LegendBattlesLog extends RootLog {
       return { battle, ...card };
     } catch (error) {
       this.client.logger.error(`${error.toString()} {${battle.player.tag}}`, {
-        label: LegendBattlesLog.name
+        label: this.logType
       });
       return null;
     }
@@ -144,14 +150,10 @@ export class LegendBattlesLog extends RootLog {
   }
 
   public async init() {
-    this.client.changeStreams.onStream(STREAM_KEY, ({ battle }) =>
-      this.post(JSON.parse(battle) as LegendBattle)
-    );
-
     const guildIds = this.client.guilds.cache.map((guild) => guild.id);
     for await (const data of this.collection.find({
       guildId: { $in: guildIds },
-      logType: ClanLogType.LEGEND_BATTLES_LOG,
+      logType: this.logType,
       isEnabled: true
     })) {
       this.setCache(data);
@@ -161,7 +163,7 @@ export class LegendBattlesLog extends RootLog {
   public async add(guildId: string) {
     for await (const data of this.collection.find({
       guildId,
-      logType: ClanLogType.LEGEND_BATTLES_LOG,
+      logType: this.logType,
       isEnabled: true
     })) {
       this.setCache(data);
@@ -180,9 +182,37 @@ export class LegendBattlesLog extends RootLog {
   }
 }
 
-/** The labelled Legend League I, II or III icon. The game's own icons don't show the tier. */
+/** The week and group of a ranked battle, from the league group. Null when the API can't say. */
+async function rankedWeek(player: APIPlayer) {
+  const tournament = await getTournament(player).catch(() => null);
+  if (!tournament) return null;
+
+  const { battles, member, rank, total, isInPromotionZone, isInDemotionZone } = tournament;
+  const attacks = battles.filter((battle) => battle.isAttack);
+  const defenses = battles.filter((battle) => !battle.isAttack);
+  const sum = (list: typeof battles) =>
+    list.reduce((total, battle) => total + battle.trophyChange, 0);
+  return {
+    week: {
+      trophies: member.leagueTrophies,
+      offense: sum(attacks),
+      defense: sum(defenses),
+      attacks: attacks.length,
+      defenses: defenses.length,
+      battles: BattlesPerWeek[String(tournament.league?.id)] ?? 0
+    },
+    group: {
+      rank,
+      size: total,
+      zone: isInPromotionZone ? 'promotion' : isInDemotionZone ? 'demotion' : 'stay'
+    } satisfies LegendBattleCardPayload['group']
+  };
+}
+
+/** The labelled tier icon for Legend League I to III and Electro League 31 to 33. */
 function legendTierIcon(tierName?: string) {
-  if (!tierName?.startsWith('Legend League')) return null;
+  if (!tierName?.startsWith('Legend League') && !tierName?.startsWith('Electro League'))
+    return null;
   return `${LEAGUE_TIER_ICONS}/${tierName.toLowerCase().replaceAll(' ', '_')}.webp`;
 }
 
@@ -226,7 +256,9 @@ function cardPayload(
         legendTierIcon(player?.leagueTier?.name) ?? player?.leagueTier?.iconUrls.small ?? null
     },
     clan: battle.clan,
-    day: battle.day,
+    day: battle.day ?? null,
+    week: null,
+    group: null,
     battle: {
       attack: battle.attack,
       stars: battle.stars,
@@ -286,7 +318,9 @@ const troopType = (en: ArmyLinkUnit): BattleCardUnit['type'] => {
 const armyUrl = (code: string) =>
   `https://link.clashofclans.com/en?action=CopyArmy&army=${encodeURIComponent(code)}`;
 
-type LegendBattle = {
+export type LegendBattle = {
+  /** Missing from older radar entries, which were all legend. */
+  type?: 'legend' | 'ranked';
   player: { tag: string; name: string };
   clan: { tag: string; name: string };
   opponent: { tag: string; name: string; townHallLevel: number };
@@ -298,7 +332,8 @@ type LegendBattle = {
   battleHash: string;
   endedAt: string;
   /** `offense` and `defense` are the trophies won on attacks and lost on defenses, missing from older radar entries. */
-  day: {
+  /** Legend battles only. A ranked battle's week comes from the league group. */
+  day?: {
     date: string;
     net: number;
     attacks: number;

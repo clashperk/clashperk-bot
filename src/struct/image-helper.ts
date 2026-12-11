@@ -246,7 +246,23 @@ export interface BattleCardUnit {
 export interface LegendBattleCardPayload {
   player: { name: string; tag: string; leagueIconURL: string | null };
   clan: { name: string; tag: string } | null;
-  day: { net: number; attacks: number; defenses: number; offense?: number; defense?: number };
+  /** A legend battle's day. A ranked battle has `week` and `group` instead. */
+  day: {
+    net: number;
+    attacks: number;
+    defenses: number;
+    offense?: number;
+    defense?: number;
+  } | null;
+  week: {
+    trophies: number;
+    offense: number;
+    defense: number;
+    attacks: number;
+    defenses: number;
+    battles: number;
+  } | null;
+  group: { rank: number; size: number; zone: 'promotion' | 'stay' | 'demotion' } | null;
   battle: { attack: boolean; stars: number; destruction: number; trophyChange: number };
   /** The trophies after the battle and the player's global rank there. */
   rank: { trophies: number; estimate: number } | null;
