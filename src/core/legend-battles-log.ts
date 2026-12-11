@@ -12,7 +12,7 @@ import {
 } from 'discord.js';
 import { ObjectId, WithId } from 'mongodb';
 import { api, encode } from '../api/axios.js';
-import { getTournament } from '../helper/legends.helper.js';
+import { getTournament, Tournament } from '../helper/legends.helper.js';
 import {
   BattleCardUnit,
   cardGallery,
@@ -29,13 +29,16 @@ import {
   SQUADS,
   SUPER_TROOPS
 } from '../util/emojis.js';
-import { Season } from '../util/toolkit.js';
+import { Season, Util } from '../util/toolkit.js';
 import { Enqueuer } from './enqueuer.js';
 import { RootLog } from './root-log.js';
 
 // radar's battle-logs appends each legend or ranked battle of a clan with either log here, once.
 export const BATTLE_STREAM = 'legend-battles';
 const LEAGUE_TIER_ICONS = 'https://assets.clashperk.com/league_tiers';
+// The league group is a few minutes behind the battle log on about a third of ranked battles.
+const GROUP_RETRY_MS = 60_000;
+const GROUP_RETRIES = 5;
 // The game's order, which the bot's emoji maps follow: elixir, dark, super, siege, squads, then spells.
 const GAME_ORDER = new Map(
   [
@@ -106,7 +109,7 @@ export class LegendBattlesLog extends RootLog {
           ? null
           : this.globalRank(battle.player.tag, battle.trophies).catch(() => null)
       ]);
-      const week = battle.type === 'ranked' && player ? await rankedWeek(player) : null;
+      const week = battle.type === 'ranked' && player ? await rankedWeek(player, battle) : null;
       const payload = { ...cardPayload(battle, player, opponent, rank), ...week };
       const url = legendBattleCardURL(payload);
       if (url) return { battle, url };
@@ -182,19 +185,25 @@ export class LegendBattlesLog extends RootLog {
   }
 }
 
-/** The week and group of a ranked battle, from the league group. Null when the API can't say. */
-async function rankedWeek(player: APIPlayer) {
-  const tournament = await getTournament(player).catch(() => null);
+/** The week as of this ranked battle, and the group. Waits for the group to have it, else adds it on top. */
+async function rankedWeek(player: APIPlayer, battle: LegendBattle) {
+  let tournament: Tournament | null = null;
+  for (let attempt = 0; ; attempt++) {
+    tournament = (await getTournament(player).catch(() => null)) ?? tournament;
+    if ((tournament && groupBattle(tournament, battle)) || attempt === GROUP_RETRIES) break;
+    await Util.delay(GROUP_RETRY_MS);
+  }
   if (!tournament) return null;
 
-  const { battles, member, rank, total, isInPromotionZone, isInDemotionZone } = tournament;
-  const attacks = battles.filter((battle) => battle.isAttack);
-  const defenses = battles.filter((battle) => !battle.isAttack);
+  const { rank, total, isInPromotionZone, isInDemotionZone } = tournament;
+  const battles = battlesUpTo(tournament, battle);
+  const attacks = battles.filter((entry) => entry.isAttack);
+  const defenses = battles.filter((entry) => !entry.isAttack);
   const sum = (list: typeof battles) =>
-    list.reduce((total, battle) => total + battle.trophyChange, 0);
+    list.reduce((trophies, entry) => trophies + entry.trophyChange, 0);
   return {
     week: {
-      trophies: member.leagueTrophies,
+      trophies: sum(battles),
       offense: sum(attacks),
       defense: sum(defenses),
       attacks: attacks.length,
@@ -207,6 +216,28 @@ async function rankedWeek(player: APIPlayer) {
       zone: isInPromotionZone ? 'promotion' : isInDemotionZone ? 'demotion' : 'stay'
     } satisfies LegendBattleCardPayload['group']
   };
+}
+
+/** This battle in the group's log, the latest match when the same result happened twice. */
+function groupBattle(tournament: Tournament, battle: LegendBattle) {
+  return tournament.battles
+    .filter(
+      (entry) =>
+        entry.isAttack === battle.attack &&
+        entry.opponentTag === battle.opponent.tag &&
+        entry.stars === battle.stars &&
+        entry.destruction === battle.destruction
+    )
+    .at(-1);
+}
+
+/** The week's battles up to and including this one, or all of them plus this one when the group doesn't have it yet. */
+function battlesUpTo(tournament: Tournament, battle: LegendBattle) {
+  const match = groupBattle(tournament, battle);
+  if (!match) {
+    return [...tournament.battles, { isAttack: battle.attack, trophyChange: battle.trophyChange }];
+  }
+  return tournament.battles.filter((entry) => entry.ingestedAt <= match.ingestedAt);
 }
 
 /** The labelled tier icon for Legend League I to III and Electro League 31 to 33. */
