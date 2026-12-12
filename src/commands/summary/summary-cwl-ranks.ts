@@ -159,6 +159,11 @@ export default class SummaryCWLRanks extends Command {
       };
     } = {};
 
+    // Every clan in the group ranks, even one with no counted wars yet.
+    for (const { name, tag } of body.clans ?? []) {
+      ranking[tag] = { name, tag, stars: 0, destruction: 0, attacks: 0 };
+    }
+
     for (const data of body.wars) {
       ranking[data.clan.tag] ??= {
         name: data.clan.name,
@@ -194,10 +199,9 @@ export default class SummaryCWLRanks extends Command {
     }
 
     const _ranking = Object.values(ranking).sort(rankingSort);
-    if (!_ranking.length) return null;
     const index = _ranking.findIndex((r) => r.tag === clan.tag);
-    const rank = index + 1;
-    return { rank, clan: _ranking[index] };
+    if (index === -1) return null;
+    return { rank: index + 1, clan: _ranking[index] };
   }
 
   private formatRank(n: number) {
