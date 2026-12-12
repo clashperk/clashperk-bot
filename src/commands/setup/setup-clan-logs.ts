@@ -22,7 +22,7 @@ function title(str: string) {
 
 type LogMap = Record<string, { label?: string; description?: string }>;
 
-const logGroups: { name: string; logs: LogMap }[] = [
+export const logGroups: { name: string; logs: LogMap }[] = [
   {
     name: 'Clan Logs',
     logs: {
