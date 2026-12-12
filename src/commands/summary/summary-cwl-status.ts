@@ -43,12 +43,10 @@ export default class SummaryCWLStatus extends Command {
     for (const { clan, res, body } of result) {
       let status = SpinStatus.STANDBY;
 
-      if (!res.ok && res.status === 500) {
+      // A 404 (no group) or an ended group means CWL isn't running for this clan.
+      if (res.status === 500 || body.state === 'notInWar') {
         status = SpinStatus.SPINNING;
-      } else if (body.state === 'notInWar') {
-        status = SpinStatus.SPINNING;
-      } else {
-        // Any live group that isn't notInWar/500 is the current CWL.
+      } else if (res.ok && (body.state === 'preparation' || body.state === 'inWar')) {
         status = SpinStatus.MATCHED;
       }
 
