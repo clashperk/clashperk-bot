@@ -12,12 +12,7 @@ import {
 } from 'discord.js';
 import moment from 'moment';
 import { Args, Command } from '../../lib/handlers.js';
-import {
-  cardGallery,
-  CardImage,
-  raidCard,
-  raidPerformanceCardURL
-} from '../../struct/image-helper.js';
+import { cardGallery, raidCard, raidPerformanceCardURL } from '../../struct/image-helper.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { padStart } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
@@ -45,6 +40,9 @@ export default class CapitalRaidsCommand extends Command {
     interaction: CommandInteraction<'cached'>,
     args: { tag?: string; week?: string; card?: boolean; user?: User }
   ) {
+    // The cards button skips the handler's deferUpdate: Discord drops the V2 flag on that follow-up.
+    if (!interaction.deferred && !interaction.replied) await interaction.deferReply();
+
     const clan = await this.client.resolver.resolveClan(interaction, args.tag ?? args.user?.id);
     if (!clan) return;
 
@@ -92,9 +90,7 @@ export default class CapitalRaidsCommand extends Command {
         raidsCompleted: raidsCompleted.toString()
       };
 
-      await interaction.followUp(
-        cardMessage(await raidCard('medals', 'capital-raid-weekend-card', medals))
-      );
+      const cards = [await raidCard('medals', 'capital-raid-weekend-card', medals)];
 
       if (hasTrophyCard && season) {
         const { globalRank, countryRank } = await this.rankings(clan.tag);
@@ -118,10 +114,15 @@ export default class CapitalRaidsCommand extends Command {
             ? `Local Rank: ${countryRank.clans.rank} (${countryRank.country})`
             : ''
         };
-        return interaction.followUp(
-          cardMessage(await raidCard('trophies', 'capital-raid-trophy-card', trophies))
-        );
+        cards.push(await raidCard('trophies', 'capital-raid-trophy-card', trophies));
       }
+
+      const { gallery, files } = cardGallery(cards);
+      return interaction.editReply({
+        flags: MessageFlags.IsComponentsV2,
+        components: [gallery],
+        files
+      });
     }
 
     const refreshButton = new ButtonBuilder()
@@ -132,7 +133,9 @@ export default class CapitalRaidsCommand extends Command {
     const downloadButton = new ButtonBuilder()
       .setStyle(ButtonStyle.Success)
       .setLabel('Raid Weekend Cards')
-      .setCustomId(JSON.stringify({ cmd: this.id, tag: clan.tag, week: weekId, card: true }));
+      .setCustomId(
+        JSON.stringify({ cmd: this.id, tag: clan.tag, week: weekId, card: true, defer: false })
+      );
 
     const menu = new StringSelectMenuBuilder()
       .setPlaceholder('Select a card...')
@@ -415,10 +418,4 @@ export default class CapitalRaidsCommand extends Command {
     today.setUTCMinutes(0, 0, 0);
     return { weekDate: today, weekId: today.toISOString().slice(0, 10), isRaidWeek };
   }
-}
-
-/** A message showing one card: a signed URL Discord fetches, or the file when there's no URL. */
-function cardMessage(card: CardImage) {
-  const { gallery, files } = cardGallery([card]);
-  return { flags: MessageFlags.IsComponentsV2 as const, components: [gallery], files };
 }
