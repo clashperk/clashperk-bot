@@ -18,6 +18,7 @@ import { BattleLogDto } from '../../api/generated.js';
 import { getLegendBattleLog, getLegendTimestampAgainstDay } from '../../helper/legends.helper.js';
 import { Args, Command } from '../../lib/handlers.js';
 import { BLUE_NUMBERS, EMOJIS } from '../../util/emojis.js';
+import { clanGamesMaxPoints } from '../../util/helper.js';
 import { Util } from '../../util/toolkit.js';
 
 const RemainingType = {
@@ -447,7 +448,7 @@ export default class RemainingCommand extends Command {
       : await this.client.resolver.getLinkedPlayerTags(args.user!.id);
 
     const seasonId = Util.clanGamesSeasonId();
-    const maxPoints = Util.getClanGamesMaxPoints(seasonId);
+    const maxPoints = clanGamesMaxPoints(seasonId);
 
     const members = await this.client.db
       .collection(Collections.CLAN_GAMES_POINTS)

@@ -35,13 +35,6 @@ export class Util extends CocUtil {
     return now.toISOString().slice(0, 7);
   }
 
-  public static getClanGamesMaxPoints(season?: string) {
-    if ([0, 7, 11].includes(new Date(season || Date.now()).getMonth())) {
-      return 5000;
-    }
-    return 4000;
-  }
-
   public static geRaidWeekend(now: Date) {
     const start = moment(now);
     const day = start.day();

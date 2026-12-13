@@ -13,7 +13,11 @@ import {
 import { clanGamesEmbedMaker } from '../../helper/clan-games.helper.js';
 import { Args, Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
-import { clanGamesSortingAlgorithm } from '../../util/helper.js';
+import {
+  clanGamesFinishedField,
+  clanGamesPointsIn,
+  clanGamesSortingAlgorithm
+} from '../../util/helper.js';
 
 export default class ClanGamesCommand extends Command {
   public constructor() {
@@ -70,7 +74,7 @@ export default class ClanGamesCommand extends Command {
     });
 
     const queried = await this.query(clan.tag, clan, seasonId);
-    const members = this.filter(queried, memberList, seasonId);
+    const members = this.filter(queried, memberList, seasonId, clan.tag);
 
     const embed = clanGamesEmbedMaker(clan, {
       members,
@@ -137,15 +141,23 @@ export default class ClanGamesCommand extends Command {
     return cursor.toArray();
   }
 
-  private filter(dbMembers: ClanGamesEntity[], clanMembers: Member[], seasonId: string) {
+  private filter(
+    dbMembers: ClanGamesEntity[],
+    clanMembers: Member[],
+    seasonId: string,
+    clanTag: string
+  ) {
+    const finished = clanGamesFinishedField(seasonId);
+    const stored = (m: ClanGamesEntity) => ({
+      tag: m.tag,
+      name: m.name,
+      points: clanGamesPointsIn(m, clanTag),
+      endedAt: m[finished]
+    });
+
     if (seasonId !== this.latestSeason) {
       return dbMembers
-        .map((m) => ({
-          tag: m.tag,
-          name: m.name,
-          points: m.current - m.initial,
-          endedAt: m.completedAt
-        }))
+        .map(stored)
         .sort((a, b) => b.points - a.points)
         .sort((a, b) => {
           if (a.endedAt && b.endedAt) {
@@ -155,24 +167,22 @@ export default class ClanGamesCommand extends Command {
         });
     }
 
+    // Live points add the pass not stored yet. A player counted in several clans takes the stored split.
     const members = clanMembers.map((member) => {
       const mem = dbMembers.find((m) => m.tag === member.tag);
+      if (!mem) return { name: member.name, tag: member.tag, points: 0, endedAt: null };
+      if (mem.__clans.length > 1) return stored(mem);
       return {
         name: member.name,
         tag: member.tag,
-        points: mem ? member.points - mem.initial : 0,
-        endedAt: mem?.completedAt
+        points: member.points - mem.initial,
+        endedAt: mem[finished]
       };
     });
 
     const missingMembers: Member[] = dbMembers
       .filter((mem) => !members.find((m) => m.tag === mem.tag))
-      .map((mem) => ({
-        name: mem.name,
-        tag: mem.tag,
-        points: mem.current - mem.initial,
-        endedAt: mem.completedAt
-      }));
+      .map(stored);
 
     return [...members, ...missingMembers]
       .sort((a, b) => b.points - a.points)

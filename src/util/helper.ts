@@ -1,4 +1,4 @@
-import { PlayerSeasonsEntity } from '@app/entities';
+import { ClanGamesEntity, PlayerSeasonsEntity } from '@app/entities';
 import { APIClan, APILeagueTier, APIPlayer } from 'clashofclans.js';
 import {
   ActionRowBuilder,
@@ -15,6 +15,9 @@ import { getClanDonations } from '../helper/donations.helper.js';
 import { Client } from '../struct/client.js';
 import { Collections, FeatureFlags, Settings, UNRANKED_TIER_ID, isDiscordId } from './constants.js';
 import { Season, Util } from './toolkit.js';
+
+// From the December 2025 games a player can score 10,000 points in every month.
+const CLAN_GAMES_10K_SINCE = '2025-12';
 
 /** Absolute URL on the web dashboard, `DASHBOARD_URL` with https://app.clashperk.com as fallback. */
 export const dashboardUrl = (path = '/') =>
@@ -90,15 +93,40 @@ export const lastSeenTimestampFormat = (timestamp: number) => {
   return padStart(Util.duration(timestamp + 1e3), 7);
 };
 
-export const clanGamesMaxPoints = (month: number) => {
+/** The most points one player can score in a `YYYY-MM` Clan Games season. */
+export const clanGamesMaxPoints = (season: string) => {
+  if (season >= CLAN_GAMES_10K_SINCE) return 10_000;
   const client = container.resolve(Client);
   const exceptionalMonths = client.settings.get<number[]>(
     'global',
     Settings.CLAN_GAMES_EXCEPTIONAL_MONTHS,
     []
   );
-  if (exceptionalMonths.includes(month)) return 5000;
-  return 4000;
+  return exceptionalMonths.includes(Number(season.slice(5)) - 1) ? 5000 : 4000;
+};
+
+/** Clan Games run from the 22nd 08:00 to the 28th 08:00 UTC of their `YYYY-MM` season. */
+export const clanGamesWindow = (season: string) => {
+  const [year, month] = season.split('-').map(Number);
+  return {
+    startTime: new Date(Date.UTC(year, month - 1, 22, 8)),
+    endTime: new Date(Date.UTC(year, month - 1, 28, 8))
+  };
+};
+
+/** The field holding when a player reached the max: `maxedAt`, or `completedAt` while it was 4,000. */
+export const clanGamesFinishedField = (season: string) =>
+  season >= CLAN_GAMES_10K_SINCE ? 'maxedAt' : 'completedAt';
+
+/** A player's points in one clan: each pass's gain is filed under the clan it was made in. */
+export const clanGamesPointsIn = (
+  member: Pick<ClanGamesEntity, 'clans' | '__clans' | 'current' | 'initial'>,
+  clanTag: string
+) => {
+  if (member.__clans.length <= 1) return member.current - member.initial;
+  return member.clans
+    .filter((clan) => clan.tag === clanTag)
+    .reduce((sum, clan) => sum + clan.score, 0);
 };
 
 export const isNullish = (value: unknown) => typeof value === 'undefined' || value === null;
