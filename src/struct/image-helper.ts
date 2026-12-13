@@ -108,7 +108,7 @@ export const createLegendGraph = async ({
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** Trophies and battles per game day of a tournament week, Monday first, up to the latest day played. */
-const rankedDays = (tournament: Tournament, weekStart: Date) => {
+const rankedDays = (tournament: Tournament) => {
   const days = Array.from({ length: 7 }, () => ({
     offense: 0,
     defense: 0,
@@ -118,7 +118,7 @@ const rankedDays = (tournament: Tournament, weekStart: Date) => {
   let latest = -1;
   for (const battle of tournament.battles) {
     const index = Math.floor(
-      (new Date(battle.ingestedAt).getTime() - weekStart.getTime()) / DAY_MS
+      (new Date(battle.ingestedAt).getTime() - tournament.weekStart.getTime()) / DAY_MS
     );
     const day = days[index];
     if (!day) continue;
@@ -144,19 +144,16 @@ export const createRankedGraph = async ({
   player,
   tournament,
   lastTournament,
-  weekStart,
   mostUsed
 }: {
   player: APIPlayer;
   tournament: Tournament;
   lastTournament: Tournament | null;
-  weekStart: Date;
   mostUsed?: MostUsed;
 }) => {
   const league = tournament.league!;
   const leagueId = String(league.id);
-  const lastWeekStart = new Date(weekStart.getTime() - 7 * DAY_MS);
-  const lastDays = lastTournament ? rankedDays(lastTournament, lastWeekStart) : [];
+  const lastDays = lastTournament ? rankedDays(lastTournament) : [];
   const lastAttacks = lastDays.reduce((sum, day) => sum + day.attacks, 0);
   const lastOffense = lastDays.reduce((sum, day) => sum + day.offense, 0);
 
@@ -166,14 +163,14 @@ export const createRankedGraph = async ({
     clanName: player.clan?.name,
     clanBadgeURL: player.clan?.badgeUrls.large,
     league: { id: league.id, name: league.name, iconUrl: league.iconUrls.large },
-    weekStart: weekStart.toISOString(),
+    weekStart: tournament.weekStart.toISOString(),
     trophies: tournament.member.leagueTrophies,
     rank: tournament.rank,
     promotion: tournament.promotionZone,
     demotion: tournament.demotionZone,
     attacksAllowed: BattlesPerWeek[leagueId] ?? 0,
     members: tournament.members,
-    days: rankedDays(tournament, weekStart),
+    days: rankedDays(tournament),
     lastWeek: lastDays.length
       ? {
           days: lastDays.map((day) => day.offense + day.defense),

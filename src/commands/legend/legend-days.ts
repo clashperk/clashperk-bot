@@ -31,10 +31,7 @@ import {
   getLegendDays,
   summarizeLegendSeasons,
   getLegendTimestampAgainstDay,
-  getRankedBattleLog,
   getTournament,
-  leagueZones,
-  pastGroupLeagueId,
   Tournament
 } from '../../helper/legends.helper.js';
 import { Args, Command } from '../../lib/handlers.js';
@@ -532,8 +529,8 @@ export default class LegendDaysCommand extends Command {
   ) {
     const week = await this.shownTournament(player);
     if (!week) return false;
-    const { tournament, weekStart, isCurrent } = week;
-    const { battles } = tournament;
+    const { tournament, isCurrent } = week;
+    const { battles, weekStart } = tournament;
 
     const leagueId = tournament.league?.id ?? UNRANKED_TIER_ID;
     if (!battles.length || leagueId === UNRANKED_TIER_ID) return false;
@@ -651,7 +648,7 @@ export default class LegendDaysCommand extends Command {
 
     await interaction.editReply({ embeds: [embed], components: [row], content: null, files: [] });
 
-    const card = await this.rankedCard(player, tournament, weekStart, isCurrent);
+    const card = await this.rankedCard(player, tournament, isCurrent);
     if (!card) return true;
     embed.setImage(card.attachmentKey);
     await interaction.editReply({
@@ -667,55 +664,26 @@ export default class LegendDaysCommand extends Command {
    * skipped week) the player's previous group, which can be older than last week.
    */
   private async shownTournament(player: APIPlayer) {
-    const thisWeekStart = Util.getTournamentWindow().startTime;
     const current = player.currentLeagueGroupTag
       ? await getTournament(player).catch(() => null)
       : null;
-    if (current?.battles.length)
-      return { tournament: current, weekStart: thisWeekStart, isCurrent: true };
+    if (current?.battles.length) return { tournament: current, isCurrent: true };
     if (!player.previousLeagueGroupTag) return null;
 
-    const past = await getTournament(player, true).catch(() => null);
-    if (!past) return null;
-    const weekStart = new Date(player.previousLeagueSeasonId * 1000);
-    const league = await this.pastGroupLeague(player, past, weekStart);
-    return {
-      tournament: { ...past, league, ...leagueZones(league?.id ?? 0, past.rank, past.total) },
-      weekStart,
-      isCurrent: false
-    };
+    const previous = await getTournament(player, true).catch(() => null);
+    return previous && { tournament: previous, isCurrent: false };
   }
 
-  /** The battle log keeps only recent battles, so an older group's league comes from the player's rank in it. */
-  private async pastGroupLeague(player: APIPlayer, past: Tournament, weekStart: Date) {
-    const [battle] = await getRankedBattleLog(player.tag, Util.getTournamentWindow(weekStart).id);
-    const leagueId =
-      battle?.leagueId ??
-      pastGroupLeagueId(player.leagueTier?.id ?? UNRANKED_TIER_ID, past.rank, past.total);
-    if (leagueId === player.leagueTier?.id) return player.leagueTier;
-
-    return this.client.coc
-      .getLeagueTier(leagueId)
-      .then(({ body, res }) => (res.ok ? body : player.leagueTier))
-      .catch(() => player.leagueTier);
-  }
-
-  private async rankedCard(
-    player: APIPlayer,
-    tournament: Tournament,
-    weekStart: Date,
-    isCurrent: boolean
-  ) {
+  private async rankedCard(player: APIPlayer, tournament: Tournament, isCurrent: boolean) {
     // A past group's own previous group isn't in the API, so it has no comparison line.
     const [lastTournament, armies] = await Promise.all([
       isCurrent ? getTournament(player, true).catch(() => null) : null,
-      getRankedArmies(player.tag, weekStart.toISOString().slice(0, 10))
+      getRankedArmies(player.tag, tournament.weekStart.toISOString().slice(0, 10))
     ]);
     return createRankedGraph({
       player,
       tournament,
       lastTournament,
-      weekStart,
       mostUsed: armies?.army ? armies : undefined
     }).catch(() => null);
   }
