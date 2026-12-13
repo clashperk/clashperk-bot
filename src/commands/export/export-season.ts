@@ -7,6 +7,7 @@ import { Command } from '../../lib/handlers.js';
 import { CreateGoogleSheet } from '../../struct/google.js';
 import { getExportComponents } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
+import { getPlayersClanGamesPoints, totalClanGamesPoints } from '../../helper/clan-games.helper.js';
 
 export default class ExportSeason extends Command {
   public constructor() {
@@ -44,6 +45,17 @@ export default class ExportSeason extends Command {
         _clans.map((clan) => this.aggregationQuery(clan, season, !!args.include_past_members))
       )
     ).flat();
+
+    const clanGames = totalClanGamesPoints(
+      await getPlayersClanGamesPoints(
+        members.map((member) => member.tag),
+        Util.clanGamesMonthOf(season)
+      )
+    );
+    for (const member of members) {
+      const points = clanGames.find((total) => total.tag === member.tag)?.points ?? 0;
+      member.clanGamesPoints = { initial: 0, current: points };
+    }
 
     const linksMap = await this.client.resolver.getLinkedUsersMap(_members);
     const guildMembers = await this.client.util.getGuildMembers(interaction);
@@ -193,33 +205,6 @@ export default class ExportSeason extends Command {
         },
         {
           $unset: 'lastSeen'
-        },
-        {
-          $lookup: {
-            from: Collections.CLAN_GAMES_POINTS,
-            localField: 'tag',
-            foreignField: 'tag',
-            as: 'clanGamesPoints',
-            pipeline: [
-              {
-                $match: {
-                  season: Util.clanGamesMonthOf(seasonId)
-                }
-              },
-              {
-                $project: {
-                  initial: 1,
-                  current: 1
-                }
-              }
-            ]
-          }
-        },
-        {
-          $unwind: {
-            path: '$clanGamesPoints',
-            preserveNullAndEmptyArrays: true
-          }
         }
       ]);
 

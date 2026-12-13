@@ -798,26 +798,6 @@ export interface BattleLogLeaderboardDto {
   items: BattleLogLeaderboardItemDto[];
 }
 
-export interface CapitalContributionClanDto {
-  name: string;
-  tag: string;
-}
-
-export interface CapitalContributionItemDto {
-  name: string;
-  tag: string;
-  season: string;
-  initial: number;
-  current: number;
-  clan: CapitalContributionClanDto;
-  /** @format date-time */
-  createdAt: string;
-}
-
-export interface CapitalContributionDto {
-  items: CapitalContributionItemDto[];
-}
-
 export interface ClanCapitalContributionDto {
   /** The raid week, by the date of the Friday it starts on at 07:00 UTC. */
   weekId: string;
@@ -877,8 +857,16 @@ export interface CapitalRaidsDto {
 }
 
 export interface ClanGamesMemberDto {
-  /** @format date-time */
+  /**
+   * When the member reached the 4,000 points that unlock their rewards.
+   * @format date-time
+   */
   completedAt: string | null;
+  /**
+   * When the member reached `maxPoints`.
+   * @format date-time
+   */
+  maxedAt: string | null;
   name: string;
   tag: string;
   points: number;
@@ -890,7 +878,7 @@ export interface ClanGamesDto {
   startTime: string;
   /** @format date-time */
   endTime: string;
-  /** Most points one member can earn. */
+  /** Most points one member could earn that season: 10,000 since December 2025, 4,000 before. */
   maxPoints: number;
   /** Sum of each member's points, capped at `maxPoints`. */
   totalPoints: number;
@@ -4715,6 +4703,69 @@ export interface MessageOkDto {
   message: string;
 }
 
+export interface ClanGamesPointsDto {
+  season: string;
+  clanTag: string;
+  /** The clan's latest known name, else its tag. */
+  clanName: string;
+  tag: string;
+  name: string;
+  /** Points the player earned in this clan. */
+  points: number;
+  /**
+   * When the player reached 4,000 points while in this clan.
+   * @format date-time
+   */
+  completedAt: string | null;
+  /**
+   * When the player reached the season's max while in this clan.
+   * @format date-time
+   */
+  maxedAt: string | null;
+  /**
+   * The latest points recorded.
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+export interface ClanGamesPointsListDto {
+  /** One per season, clan and player. */
+  items: ClanGamesPointsDto[];
+}
+
+export interface PlayerClanGamesClanDto {
+  tag: string;
+  name: string;
+  /** Points the player earned in this clan. */
+  points: number;
+}
+
+export interface PlayerClanGamesSeasonDto {
+  season: string;
+  /** Most points a player could earn that season: 10,000 since December 2025, 4,000 before. */
+  maxPoints: number;
+  /** Points across every clan, not capped. */
+  points: number;
+  /**
+   * When the player reached the 4,000 points that unlock their rewards.
+   * @format date-time
+   */
+  completedAt: string | null;
+  /**
+   * When the player reached `maxPoints`.
+   * @format date-time
+   */
+  maxedAt: string | null;
+  /** Most points first. */
+  clans: PlayerClanGamesClanDto[];
+}
+
+export interface PlayerClanGamesDto {
+  /** Seasons with points, newest first. */
+  items: PlayerClanGamesSeasonDto[];
+}
+
 export type LoginData = LoginOkDto;
 
 export type LoginError = ErrorResponseDto;
@@ -4914,19 +4965,6 @@ export interface GetClanLegendLeaderboardParams {
 export type GetClanLegendLeaderboardData = BattleLogLeaderboardDto;
 
 export type GetClanLegendLeaderboardError = ErrorResponseDto;
-
-export interface GetClanCapitalContributionsParams {
-  /**
-   * @pattern ^\d{4}-\d{2}$
-   * @example "2026-09"
-   */
-  season?: string;
-  clanTag: string;
-}
-
-export type GetClanCapitalContributionsData = CapitalContributionDto;
-
-export type GetClanCapitalContributionsError = ErrorResponseDto;
 
 export interface GetClanCapitalContributionWeeksParams {
   /**
@@ -6619,6 +6657,63 @@ export type RevokeDeveloperData = DevelopersDto;
 
 export type RevokeDeveloperError = ErrorResponseDto;
 
+export interface GetClansClanGamesParams {
+  /**
+   * Comma-separated, at most 100.
+   * @example "#2PP,#8QU8J9LP"
+   */
+  clanTags: string;
+  /**
+   * `YYYY-MM`; defaults to the latest Clan Games (last month's until the 20th).
+   * @pattern ^\d{4}-\d{2}$
+   * @example "2026-10"
+   */
+  season?: string;
+}
+
+export type GetClansClanGamesData = ClanGamesPointsListDto;
+
+export type GetClansClanGamesError = ErrorResponseDto;
+
+export interface GetPlayersClanGamesParams {
+  /**
+   * Comma-separated, at most 100.
+   * @example "#2PP,#8QU8J9LP"
+   */
+  playerTags: string;
+  /**
+   * `YYYY-MM`; defaults to the latest Clan Games (last month's until the 20th).
+   * @pattern ^\d{4}-\d{2}$
+   * @example "2026-10"
+   */
+  season?: string;
+  /**
+   * How many seasons, ending with `season`.
+   * @min 1
+   * @max 24
+   * @default 1
+   */
+  limit?: number;
+}
+
+export type GetPlayersClanGamesData = ClanGamesPointsListDto;
+
+export type GetPlayersClanGamesError = ErrorResponseDto;
+
+export interface GetPlayerClanGamesParams {
+  /**
+   * @min 1
+   * @max 24
+   * @default 12
+   */
+  limit?: number;
+  playerTag: string;
+}
+
+export type GetPlayerClanGamesData = PlayerClanGamesDto;
+
+export type GetPlayerClanGamesError = ErrorResponseDto;
+
 export namespace Auth {
   /**
    * @description Returns an access token that works for 2 hours. After that, log in again to get a new one.<br/><br/>Send the token with every request in the `Authorization: Bearer <accessToken>` header.
@@ -7152,32 +7247,6 @@ export namespace Clans {
   }
 
   /**
-   * @description Pass a month such as `2026-10` to see that month. Without one, you get the last 10 days.
-   * @tags Clans
-   * @name GetClanCapitalContributions
-   * @summary List a clan's Capital Gold contributions
-   * @request GET:/clans/{clanTag}/capital-contribution
-   * @secure
-   * @response `200` `GetClanCapitalContributionsData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace GetClanCapitalContributions {
-    export type RequestParams = {
-      clanTag: string;
-    };
-    export type RequestQuery = {
-      /**
-       * @pattern ^\d{4}-\d{2}$
-       * @example "2026-09"
-       */
-      season?: string;
-    };
-    export type RequestBody = never;
-    export type RequestHeaders = {};
-    export type ResponseBody = GetClanCapitalContributionsData;
-  }
-
-  /**
    * @description Totals per raid week and player, for gold given to this clan. A raid week starts Friday 07:00 UTC and is named by that Friday. Up to 26 weeks.
    * @tags Clans
    * @name GetClanCapitalContributionWeeks
@@ -7300,6 +7369,36 @@ export namespace Clans {
     export type RequestBody = never;
     export type RequestHeaders = {};
     export type ResponseBody = GetClanLinksData;
+  }
+
+  /**
+   * @description One row per clan and player, for the latest Clan Games unless a season is given.
+   * @tags Clans
+   * @name GetClansClanGames
+   * @summary Get several clans' Clan Games points
+   * @request GET:/clans/clan-games
+   * @secure
+   * @response `200` `GetClansClanGamesData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetClansClanGames {
+    export type RequestParams = {};
+    export type RequestQuery = {
+      /**
+       * Comma-separated, at most 100.
+       * @example "#2PP,#8QU8J9LP"
+       */
+      clanTags: string;
+      /**
+       * `YYYY-MM`; defaults to the latest Clan Games (last month's until the 20th).
+       * @pattern ^\d{4}-\d{2}$
+       * @example "2026-10"
+       */
+      season?: string;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetClansClanGamesData;
   }
 }
 
@@ -7658,6 +7757,70 @@ export namespace Players {
     export type RequestBody = never;
     export type RequestHeaders = {};
     export type ResponseBody = GetPlayerClanWarLeagueTotalsData;
+  }
+
+  /**
+   * @description One row per season, clan and player, for the latest Clan Games unless a season is given.
+   * @tags Players
+   * @name GetPlayersClanGames
+   * @summary Get several players' Clan Games points
+   * @request GET:/players/clan-games
+   * @secure
+   * @response `200` `GetPlayersClanGamesData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetPlayersClanGames {
+    export type RequestParams = {};
+    export type RequestQuery = {
+      /**
+       * Comma-separated, at most 100.
+       * @example "#2PP,#8QU8J9LP"
+       */
+      playerTags: string;
+      /**
+       * `YYYY-MM`; defaults to the latest Clan Games (last month's until the 20th).
+       * @pattern ^\d{4}-\d{2}$
+       * @example "2026-10"
+       */
+      season?: string;
+      /**
+       * How many seasons, ending with `season`.
+       * @min 1
+       * @max 24
+       * @default 1
+       */
+      limit?: number;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetPlayersClanGamesData;
+  }
+
+  /**
+   * @description Points per season and the clans they were earned in, newest first.
+   * @tags Players
+   * @name GetPlayerClanGames
+   * @summary Get a player's Clan Games points per season
+   * @request GET:/players/{playerTag}/clan-games
+   * @secure
+   * @response `200` `GetPlayerClanGamesData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetPlayerClanGames {
+    export type RequestParams = {
+      playerTag: string;
+    };
+    export type RequestQuery = {
+      /**
+       * @min 1
+       * @max 24
+       * @default 12
+       */
+      limit?: number;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetPlayerClanGamesData;
   }
 }
 
@@ -11537,7 +11700,7 @@ export class HttpClient<SecurityDataType = unknown> {
 
 /**
  * @title ClashPerk Discord Bot API
- * @version v2.0.273
+ * @version v2.0.280
  * @baseUrl /v1
  * @contact
  *
@@ -12139,33 +12302,6 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
-     * @description Pass a month such as `2026-10` to see that month. Without one, you get the last 10 days.
-     *
-     * @tags Clans
-     * @name GetClanCapitalContributions
-     * @summary List a clan's Capital Gold contributions
-     * @request GET:/clans/{clanTag}/capital-contribution
-     * @secure
-     * @response `200` `GetClanCapitalContributionsData`
-     * @response `500` `ErrorResponseDto`
-     */
-    getClanCapitalContributions: (
-      { clanTag, ...query }: GetClanCapitalContributionsParams,
-      params: RequestParams = {},
-    ) =>
-      this.http.request<
-        GetClanCapitalContributionsData,
-        GetClanCapitalContributionsError
-      >({
-        path: `/clans/${clanTag}/capital-contribution`,
-        method: "GET",
-        query: query,
-        secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
      * @description Totals per raid week and player, for gold given to this clan. A raid week starts Friday 07:00 UTC and is named by that Friday. Up to 26 weeks.
      *
      * @tags Clans
@@ -12284,6 +12420,30 @@ export class Api<SecurityDataType extends unknown> {
       this.http.request<GetClanLinksData, GetClanLinksError>({
         path: `/clans/${clanTag}/links`,
         method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description One row per clan and player, for the latest Clan Games unless a season is given.
+     *
+     * @tags Clans
+     * @name GetClansClanGames
+     * @summary Get several clans' Clan Games points
+     * @request GET:/clans/clan-games
+     * @secure
+     * @response `200` `GetClansClanGamesData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getClansClanGames: (
+      query: GetClansClanGamesParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetClansClanGamesData, GetClansClanGamesError>({
+        path: `/clans/clan-games`,
+        method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,
@@ -12651,6 +12811,54 @@ export class Api<SecurityDataType extends unknown> {
         GetPlayerClanWarLeagueTotalsError
       >({
         path: `/players/${playerTag}/clan-war-leagues/aggregate`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description One row per season, clan and player, for the latest Clan Games unless a season is given.
+     *
+     * @tags Players
+     * @name GetPlayersClanGames
+     * @summary Get several players' Clan Games points
+     * @request GET:/players/clan-games
+     * @secure
+     * @response `200` `GetPlayersClanGamesData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getPlayersClanGames: (
+      query: GetPlayersClanGamesParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetPlayersClanGamesData, GetPlayersClanGamesError>({
+        path: `/players/clan-games`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Points per season and the clans they were earned in, newest first.
+     *
+     * @tags Players
+     * @name GetPlayerClanGames
+     * @summary Get a player's Clan Games points per season
+     * @request GET:/players/{playerTag}/clan-games
+     * @secure
+     * @response `200` `GetPlayerClanGamesData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getPlayerClanGames: (
+      { playerTag, ...query }: GetPlayerClanGamesParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetPlayerClanGamesData, GetPlayerClanGamesError>({
+        path: `/players/${playerTag}/clan-games`,
         method: "GET",
         query: query,
         secure: true,

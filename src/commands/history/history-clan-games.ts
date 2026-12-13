@@ -1,4 +1,4 @@
-import { Collections, Settings } from '@app/constants';
+import { Settings } from '@app/constants';
 import { ButtonInteraction, CommandInteraction, EmbedBuilder, User } from 'discord.js';
 import moment from 'moment';
 import { Command } from '../../lib/handlers.js';
@@ -6,7 +6,8 @@ import { CreateGoogleSheet, createGoogleSheet } from '../../struct/google.js';
 import { getExportComponents, padStart } from '../../util/helper.js';
 import { handlePagination } from '../../util/pagination.js';
 import { Util } from '../../util/toolkit.js';
-import { cluster } from 'radash';
+import { cluster, group } from 'radash';
+import { getPlayersClanGamesPoints, totalClanGamesPoints } from '../../helper/clan-games.helper.js';
 
 export default class ClanGamesHistoryCommand extends Command {
   public constructor() {
@@ -55,66 +56,15 @@ export default class ClanGamesHistoryCommand extends Command {
   }
 
   private async getHistory(interaction: CommandInteraction<'cached'>, playerTags: string[]) {
-    const result = await this.client.db
-      .collection(Collections.CLAN_GAMES_POINTS)
-      .aggregate<AggregatedResult>([
-        {
-          $match: {
-            tag: {
-              $in: [...playerTags]
-            },
-            createdAt: {
-              $gte: moment().startOf('month').subtract(12, 'month').toDate()
-            }
-          }
-        },
-        {
-          $set: {
-            points: {
-              $subtract: ['$current', '$initial']
-            },
-            clan: {
-              $arrayElemAt: ['$clans', 0]
-            }
-          }
-        },
-        {
-          $project: {
-            name: 1,
-            tag: 1,
-            clan: 1,
-            points: 1,
-            season: 1
-          }
-        },
-        {
-          $sort: {
-            _id: -1
-          }
-        },
-        {
-          $group: {
-            _id: '$tag',
-            name: {
-              $first: '$name'
-            },
-            tag: {
-              $first: '$tag'
-            },
-            seasons: {
-              $push: {
-                points: '$points',
-                season: '$season',
-                clan: {
-                  name: '$clan.name',
-                  tag: '$clan.tag'
-                }
-              }
-            }
-          }
-        }
-      ])
-      .toArray();
+    const rows = await getPlayersClanGamesPoints(playerTags, Util.clanGamesSeasonId(), 12);
+    const totals = totalClanGamesPoints(rows).sort((a, b) => b.season.localeCompare(a.season));
+    const result: AggregatedResult[] = Object.values(group(totals, (total) => total.tag)).map(
+      (seasons) => ({
+        name: seasons![0].name,
+        tag: seasons![0].tag,
+        seasons: seasons!.map(({ points, season, clan }) => ({ points, season, clan }))
+      })
+    );
 
     result.sort((a, b) => b.seasons.length - a.seasons.length);
 

@@ -1,9 +1,5 @@
 import { Collections, Settings } from '@app/constants';
-import {
-  ClanGamesEntity,
-  ClanGamesRemindersEntity,
-  ClanGamesSchedulersEntity
-} from '@app/entities';
+import { ClanGamesRemindersEntity, ClanGamesSchedulersEntity } from '@app/entities';
 import { APIClan } from 'clashofclans.js';
 import {
   APIMessage,
@@ -20,7 +16,8 @@ import { Collection, ObjectId, WithId } from 'mongodb';
 import { unique } from 'radash';
 import type { ExclusionConfig } from '../commands/reminders/reminders-config.js';
 import { ORANGE_NUMBERS } from '../util/emojis.js';
-import { clanGamesMaxPoints, clanGamesPointsIn } from '../util/helper.js';
+import { getClanGamesLivePoints } from '../helper/clan-games.helper.js';
+import { clanGamesMaxPoints } from '../util/helper.js';
 import { Season, Util } from '../util/toolkit.js';
 import { ReminderDeleteReasons } from './capital-raid-scheduler.js';
 import { Client } from './client.js';
@@ -187,34 +184,11 @@ export class ClanGamesScheduler {
       };
     });
 
-    const dbMembers = await this.client.db
-      .collection(Collections.CLAN_GAMES_POINTS)
-      .aggregate<ClanGamesEntity>([
-        {
-          $match: { tag: { $in: clan.memberList.map((mem) => mem.tag) }, season: Season.monthId }
-        },
-        {
-          $limit: 60
-        }
-      ])
-      .toArray();
-
-    const members = [];
-    for (const member of clanMembers) {
-      const mem = dbMembers.find((m) => m.tag === member.tag);
-      if (mem && !mem.__clans.includes(clan.tag)) continue;
-
-      members.push({
-        ...member,
-        points: !mem
-          ? 0
-          : mem.__clans.length > 1
-            ? clanGamesPointsIn(mem, clan.tag)
-            : member.points - mem.initial
-      });
-    }
-
-    return members;
+    // Members who scored only in another clan these games aren't reminded here.
+    const live = await getClanGamesLivePoints(clan.tag, Season.monthId, clanMembers);
+    return clanMembers.flatMap((member, i) =>
+      live[i].onlyElsewhere ? [] : [{ ...member, points: live[i].points }]
+    );
   }
 
   public async getReminderText(

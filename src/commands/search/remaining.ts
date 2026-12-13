@@ -1,5 +1,5 @@
 import { Collections, Settings, WarType } from '@app/constants';
-import { CapitalRaidSeasonsEntity, ClanGamesEntity } from '@app/entities';
+import { CapitalRaidSeasonsEntity } from '@app/entities';
 import { APIClanWar, APIPlayer } from 'clashofclans.js';
 import {
   ActionRowBuilder,
@@ -15,6 +15,7 @@ import moment from 'moment';
 import pluralize from 'pluralize';
 import { group } from 'radash';
 import { BattleLogDto } from '../../api/generated.js';
+import { getPlayersClanGamesPoints, totalClanGamesPoints } from '../../helper/clan-games.helper.js';
 import { getLegendBattleLog, getLegendTimestampAgainstDay } from '../../helper/legends.helper.js';
 import { Args, Command } from '../../lib/handlers.js';
 import { BLUE_NUMBERS, EMOJIS } from '../../util/emojis.js';
@@ -450,36 +451,15 @@ export default class RemainingCommand extends Command {
     const seasonId = Util.clanGamesSeasonId();
     const maxPoints = clanGamesMaxPoints(seasonId);
 
-    const members = await this.client.db
-      .collection(Collections.CLAN_GAMES_POINTS)
-      .aggregate<ClanGamesEntity>([
-        {
-          $match: { season: seasonId, tag: { $in: playerTags } }
-        }
-      ])
-      .toArray();
-
-    const players = [];
-    for (const member of members) {
-      for (const playerTag of playerTags) {
-        if (member.tag !== playerTag) continue;
-        if (member.current - member.initial >= maxPoints) continue;
-
-        players.push({
-          clan: {
-            name: member.clans.at(0)!.name,
-            tag: member.clans.at(0)!.tag
-          },
-          member: {
-            name: member.name,
-            tag: member.tag,
-            points: member.current - member.initial
-          },
-          points: member.current - member.initial,
-          maxPoints
-        });
-      }
-    }
+    const totals = totalClanGamesPoints(await getPlayersClanGamesPoints(playerTags, seasonId));
+    const players = totals
+      .filter((total) => total.points < maxPoints)
+      .map(({ tag, name, points, clan }) => ({
+        clan,
+        member: { name, tag, points },
+        points,
+        maxPoints
+      }));
 
     const embed = new EmbedBuilder();
     embed.setColor(this.client.embed(interaction));

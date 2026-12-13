@@ -8,7 +8,6 @@ export * from './capital-ranks.entity.js';
 export * from './clan-categories.entity.js';
 export * from './clan-games-reminders.entity.js';
 export * from './clan-games-schedulers.entity.js';
-export * from './clan-games.entity.js';
 export * from './clan-logs.entity.js';
 export * from './clan-ranks.entity.js';
 export * from './clan-stores.entity.js';

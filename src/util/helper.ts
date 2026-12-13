@@ -1,4 +1,4 @@
-import { ClanGamesEntity, PlayerSeasonsEntity } from '@app/entities';
+import { PlayerSeasonsEntity } from '@app/entities';
 import { APIClan, APILeagueTier, APIPlayer } from 'clashofclans.js';
 import {
   ActionRowBuilder,
@@ -112,21 +112,6 @@ export const clanGamesWindow = (season: string) => {
     startTime: new Date(Date.UTC(year, month - 1, 22, 8)),
     endTime: new Date(Date.UTC(year, month - 1, 28, 8))
   };
-};
-
-/** The field holding when a player reached the max: `maxedAt`, or `completedAt` while it was 4,000. */
-export const clanGamesFinishedField = (season: string) =>
-  season >= CLAN_GAMES_10K_SINCE ? 'maxedAt' : 'completedAt';
-
-/** A player's points in one clan: each pass's gain is filed under the clan it was made in. */
-export const clanGamesPointsIn = (
-  member: Pick<ClanGamesEntity, 'clans' | '__clans' | 'current' | 'initial'>,
-  clanTag: string
-) => {
-  if (member.__clans.length <= 1) return member.current - member.initial;
-  return member.clans
-    .filter((clan) => clan.tag === clanTag)
-    .reduce((sum, clan) => sum + clan.score, 0);
 };
 
 export const isNullish = (value: unknown) => typeof value === 'undefined' || value === null;

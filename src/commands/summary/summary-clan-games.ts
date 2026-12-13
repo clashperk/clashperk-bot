@@ -1,4 +1,3 @@
-import { Collections } from '@app/constants';
 import {
   ActionRowBuilder,
   BaseInteraction,
@@ -9,11 +8,12 @@ import {
   EmbedBuilder
 } from 'discord.js';
 import moment from 'moment';
+import { group, sum } from 'radash';
+import { getClansClanGamesPoints } from '../../helper/clan-games.helper.js';
 import { Command } from '../../lib/handlers.js';
 import { CreateGoogleSheet, createGoogleSheet } from '../../struct/google.js';
 import { EMOJIS } from '../../util/emojis.js';
 import {
-  clanGamesFinishedField,
   clanGamesMaxPoints,
   clanGamesSortingAlgorithm,
   clanGamesWindow,
@@ -244,63 +244,32 @@ export default class SummaryClanGamesCommand extends Command {
     return now.toISOString().slice(0, 7);
   }
 
-  private query(clanTags: string[], seasonId: string) {
+  private async query(clanTags: string[], seasonId: string) {
     const maxPoints = clanGamesMaxPoints(seasonId);
     const { startTime } = clanGamesWindow(seasonId);
-    const cursor = this.client.db.collection(Collections.CLAN_GAMES_POINTS).aggregate<{
-      clans: { name: string; tag: string; points: number; players: number }[];
-      members: ClanGamesMember[];
-    }>([
-      { $match: { __clans: { $in: clanTags }, season: seasonId } },
-      { $unwind: '$clans' },
-      { $match: { 'clans.tag': { $in: clanTags } } },
-      {
-        $group: {
-          _id: { tag: '$tag', clan: '$clans.tag' },
-          name: { $first: '$name' },
-          tag: { $first: '$tag' },
-          clan: { $first: { name: '$clans.name', tag: '$clans.tag' } },
-          clanPoints: { $sum: '$clans.score' },
-          total: { $first: { $subtract: ['$current', '$initial'] } },
-          clanCount: { $first: { $size: '$__clans' } },
-          finishedAt: { $first: '$' + clanGamesFinishedField(seasonId) }
-        }
-      },
-      // Matches clanGamesPointsIn: only a player counted in several clans takes the split.
-      {
-        $set: {
-          points: { $cond: [{ $gt: ['$clanCount', 1] }, '$clanPoints', '$total'] }
-        }
-      },
-      {
-        $facet: {
-          clans: [
-            {
-              $group: {
-                _id: '$clan.tag',
-                name: { $first: '$clan.name' },
-                tag: { $first: '$clan.tag' },
-                points: { $sum: { $min: ['$points', maxPoints] } },
-                players: { $sum: { $cond: [{ $gte: ['$points', 1] }, 1, 0] } }
-              }
-            },
-            { $sort: { points: -1 } }
-          ],
-          members: [
-            { $sort: { points: -1 } },
-            {
-              $set: {
-                timeTaken: {
-                  $dateDiff: { startDate: startTime, endDate: '$finishedAt', unit: 'millisecond' }
-                }
-              }
-            }
-          ]
-        }
-      }
-    ]);
+    const rows = await getClansClanGamesPoints(clanTags, seasonId);
 
-    return cursor.next();
+    const clans = Object.values(group(rows, (row) => row.clanTag))
+      .map((clanRows) => ({
+        name: clanRows![0].clanName,
+        tag: clanRows![0].clanTag,
+        points: sum(clanRows!, (row) => Math.min(row.points, maxPoints)),
+        players: clanRows!.filter((row) => row.points >= 1).length
+      }))
+      .sort((a, b) => b.points - a.points);
+
+    const members: ClanGamesMember[] = rows
+      .map((row) => ({
+        name: row.name,
+        tag: row.tag,
+        points: row.points,
+        finishedAt: row.maxedAt ?? undefined,
+        timeTaken: row.maxedAt ? row.maxedAt.getTime() - startTime.getTime() : undefined,
+        clan: { name: row.clanName, tag: row.clanTag }
+      }))
+      .sort((a, b) => b.points - a.points);
+
+    return { clans, members };
   }
 
   private _formatTime(diff?: number) {

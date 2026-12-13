@@ -211,7 +211,7 @@ export class Util extends CocUtil {
     return moment.utc(Util.getLeagueSeasonById(seasonId).startTime).format('DD MMM YY');
   }
 
-  /** The month whose Clan Games (22nd–28th) fall in a league season; ClanGamesPoints is keyed by it. */
+  /** The month (`YYYY-MM`) whose Clan Games (22nd–28th) fall in a league season. */
   public static clanGamesMonthOf(seasonId: string) {
     const { startTime, endTime } = Season.getLeagueSeasonById(seasonId);
     for (

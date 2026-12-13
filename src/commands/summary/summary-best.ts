@@ -10,10 +10,13 @@ import {
   embedLength,
   escapeMarkdown
 } from 'discord.js';
+import { APIClan } from 'clashofclans.js';
 import moment from 'moment';
+import { unique } from 'radash';
 import { Command } from '../../lib/handlers.js';
 import { BLUE_NUMBERS, EMOJIS } from '../../util/emojis.js';
-import { clanGamesFinishedField } from '../../util/helper.js';
+import { getClansClanGamesPoints, totalClanGamesPoints } from '../../helper/clan-games.helper.js';
+import { clanGamesWindow } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
 
 interface AggregatedValue {
@@ -103,13 +106,6 @@ export default class SummaryBestCommand extends Command {
     const _clans = await this.client.redis.getClans(clans.map((clan) => clan.tag));
     const members = _clans.map((clan) => clan.memberList.map((m) => m.tag)).flat();
 
-    const clanGamesMonth = Util.clanGamesMonthOf(seasonId);
-    const _clanGamesStartTimestamp = moment
-      .utc(clanGamesMonth)
-      .add(21, 'days')
-      .hour(8)
-      .toDate()
-      .getTime();
     const order = args.order ?? 'desc';
 
     const aggregated = await this.client.db
@@ -154,9 +150,6 @@ export default class SummaryBestCommand extends Command {
             },
             _cwlStars: {
               $subtract: ['$clanWarLeagueStars.current', '$clanWarLeagueStars.initial']
-            },
-            _clanGamesPoints: {
-              $subtract: ['$clanGamesPoints.current', '$clanGamesPoints.initial']
             },
             _trophiesGained: {
               $subtract: ['$trophies.current', '$trophies.initial']
@@ -203,50 +196,13 @@ export default class SummaryBestCommand extends Command {
           }
         },
         {
-          $lookup: {
-            from: Collections.CLAN_GAMES_POINTS,
-            localField: 'tag',
-            foreignField: 'tag',
-            as: '_clanGames',
-            pipeline: [
-              { $match: { season: clanGamesMonth } },
-              { $set: { clan: { $arrayElemAt: ['$__clans', 0] } } },
-              { $match: { clan: { $in: clans.map((c) => c.tag) } } },
-              {
-                $project: {
-                  current: 1,
-                  initial: 1,
-                  finishedAt: '$' + clanGamesFinishedField(clanGamesMonth)
-                }
-              }
-            ]
-          }
-        },
-        {
           $unwind: {
             path: '$_score',
             preserveNullAndEmptyArrays: true
           }
         },
         {
-          $unwind: {
-            path: '$_clanGames',
-            preserveNullAndEmptyArrays: true
-          }
-        },
-        {
           $set: {
-            _clanGamesPoints: {
-              $max: [{ $subtract: ['$_clanGames.current', '$_clanGames.initial'] }, 0]
-            },
-            _clanGamesCompletionTime: {
-              $dateDiff: {
-                startDate: '$_clanGames.finishedAt',
-                endDate: '$$NOW',
-                unit: 'millisecond'
-              }
-            },
-            _clanGamesCompletedAt: '$_clanGames.finishedAt',
             _donations: {
               $sum: ['$_troops', '$_spells', '$_sieges']
             },
@@ -336,25 +292,6 @@ export default class SummaryBestCommand extends Command {
                   name: 1,
                   tag: 1,
                   value: '$_cwlStars'
-                }
-              },
-              {
-                $sort: {
-                  value: order === 'desc' ? -1 : 1
-                }
-              },
-              {
-                $limit: 10
-              }
-            ],
-            _clanGamesPoints: [
-              {
-                $project: {
-                  name: 1,
-                  tag: 1,
-                  value: {
-                    $max: ['$_clanGamesPoints', 0]
-                  }
                 }
               },
               {
@@ -523,41 +460,6 @@ export default class SummaryBestCommand extends Command {
                 $limit: 10
               }
             ],
-            _clanGamesCompletionTime: [
-              {
-                $match: {
-                  _clanGamesCompletedAt: {
-                    $exists: true
-                  }
-                }
-              },
-              {
-                $sort: {
-                  _clanGamesCompletionTime: -1
-                }
-              },
-              {
-                $project: {
-                  name: 1,
-                  tag: 1,
-                  value: {
-                    $dateDiff: {
-                      startDate: new Date(_clanGamesStartTimestamp),
-                      endDate: '$_clanGamesCompletedAt',
-                      unit: 'millisecond'
-                    }
-                  }
-                }
-              },
-              {
-                $match: {
-                  value: { $gt: 0 }
-                }
-              },
-              {
-                $limit: 10
-              }
-            ],
             _donations: [
               {
                 $unwind: '$clans'
@@ -602,6 +504,7 @@ export default class SummaryBestCommand extends Command {
     if (!aggregated) {
       return interaction.editReply(this.i18n('common.no_data', { lng: interaction.locale }));
     }
+    Object.assign(aggregated, await this.clanGamesRankings(_clans, seasonId, order));
 
     const embed = new EmbedBuilder()
       .setTimestamp()
@@ -707,6 +610,40 @@ export default class SummaryBestCommand extends Command {
       embeds: [embed],
       components: isSameSeason ? [row, menuRow] : [menuRow]
     });
+  }
+
+  /** The clans' current members ranked by Clan Games points, and the fastest to reach the max. */
+  private async clanGamesRankings(clans: APIClan[], seasonId: string, order: 'asc' | 'desc') {
+    const clanGamesMonth = Util.clanGamesMonthOf(seasonId);
+    const totals = totalClanGamesPoints(
+      await getClansClanGamesPoints(
+        clans.map((clan) => clan.tag),
+        clanGamesMonth
+      )
+    );
+    const members = unique(
+      clans.flatMap((clan) => clan.memberList),
+      (member) => member.tag
+    ).map((member) => ({
+      name: member.name,
+      tag: member.tag,
+      total: totals.find((total) => total.tag === member.tag)
+    }));
+
+    const { startTime } = clanGamesWindow(clanGamesMonth);
+    const _clanGamesPoints = members
+      .map(({ name, tag, total }) => ({ name, tag, value: total?.points ?? 0 }))
+      .sort((a, b) => (order === 'desc' ? b.value - a.value : a.value - b.value))
+      .slice(0, 10);
+    const _clanGamesCompletionTime = members
+      .flatMap(({ name, tag, total }) =>
+        total?.maxedAt ? [{ name, tag, value: total.maxedAt.getTime() - startTime.getTime() }] : []
+      )
+      .filter((member) => member.value > 0)
+      .sort((a, b) => a.value - b.value)
+      .slice(0, 10);
+
+    return { _clanGamesPoints, _clanGamesCompletionTime };
   }
 
   private _formatTime(diff: number) {
