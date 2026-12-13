@@ -531,12 +531,12 @@ export default class LegendDaysCommand extends Command {
     player: APIPlayer
   ) {
     const week = await this.shownTournament(player);
-    if (!week) return null;
+    if (!week) return false;
     const { tournament, weekStart, isCurrent } = week;
     const { battles } = tournament;
 
     const leagueId = tournament.league?.id ?? UNRANKED_TIER_ID;
-    if (!battles.length || leagueId === UNRANKED_TIER_ID) return null;
+    if (!battles.length || leagueId === UNRANKED_TIER_ID) return false;
 
     const attacks = battles.filter((b) => b.isAttack);
     const defenses = battles.filter((b) => !b.isAttack);
@@ -652,13 +652,14 @@ export default class LegendDaysCommand extends Command {
     await interaction.editReply({ embeds: [embed], components: [row], content: null, files: [] });
 
     const card = await this.rankedCard(player, tournament, weekStart, isCurrent);
-    if (!card) return;
+    if (!card) return true;
     embed.setImage(card.attachmentKey);
-    return interaction.editReply({
+    await interaction.editReply({
       embeds: [embed],
       components: [row],
       files: [new AttachmentBuilder(card.file, { name: card.name })]
     });
+    return true;
   }
 
   /**
