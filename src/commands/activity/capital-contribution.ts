@@ -1,5 +1,3 @@
-import { Collections } from '@app/constants';
-import { CapitalContributionsEntity } from '@app/entities';
 import { APIClan } from 'clashofclans.js';
 import {
   ActionRowBuilder,
@@ -10,6 +8,10 @@ import {
   User
 } from 'discord.js';
 import moment from 'moment';
+import {
+  getClanCapitalContributions,
+  raidWeekStart
+} from '../../helper/capital-contributions.helper.js';
 import { Args, Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { Util } from '../../util/toolkit.js';
@@ -44,50 +46,11 @@ export default class CapitalContributionCommand extends Command {
     const currentWeekId = this.raidWeek().weekId;
     const weekId = args.week ?? currentWeekId;
 
-    const startWeek = moment(weekId).utc(true).add(7, 'h').utc().toDate();
-    const endWeek = moment(weekId).utc(true).add(7, 'd').add(7, 'h').toDate();
+    const startWeek = raidWeekStart(weekId);
+    const endWeek = moment(startWeek).add(7, 'd').toDate();
     const weekend = Util.raidWeekDateFormat(startWeek, endWeek);
 
-    const contributions = await this.client.db
-      .collection(Collections.CAPITAL_CONTRIBUTIONS)
-      .aggregate<CapitalContributionsEntity & { total: number }>([
-        {
-          $match: {
-            'createdAt': {
-              $gt: startWeek,
-              $lt: endWeek
-            },
-            'clan.tag': clan.tag
-          }
-        },
-        {
-          $addFields: {
-            total: {
-              $subtract: ['$current', '$initial']
-            }
-          }
-        },
-        {
-          $group: {
-            _id: '$tag',
-            name: {
-              $first: '$name'
-            },
-            tag: {
-              $first: '$tag'
-            },
-            total: {
-              $sum: '$total'
-            }
-          }
-        },
-        {
-          $sort: {
-            total: -1
-          }
-        }
-      ])
-      .toArray();
+    const contributions = await getClanCapitalContributions(clan.tag, startWeek);
 
     const row = new ActionRowBuilder<ButtonBuilder>()
       .addComponents(
@@ -121,13 +84,12 @@ export default class CapitalContributionCommand extends Command {
     clan: APIClan;
     weekId: string;
     locale: string;
-    contributions: (CapitalContributionsEntity & { total: number })[];
+    contributions: { tag: string; contributed: number }[];
   }) {
     const members: { name: string; raids: number }[] = [];
     clan.memberList.forEach((member) => {
       const attack = contributions.find((attack) => attack.tag === member.tag);
-      if (attack) members.push({ name: member.name, raids: attack.total });
-      else members.push({ name: member.name, raids: 0 });
+      members.push({ name: member.name, raids: attack?.contributed ?? 0 });
     });
 
     members.sort((a, b) => b.raids - a.raids);

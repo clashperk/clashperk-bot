@@ -1,5 +1,5 @@
 import { Collections } from '@app/constants';
-import { CapitalContributionsEntity, ClanLogsEntity, ClanLogType } from '@app/entities';
+import { ClanLogsEntity, ClanLogType } from '@app/entities';
 import { APIClan } from 'clashofclans.js';
 import {
   Collection,
@@ -11,6 +11,7 @@ import {
 } from 'discord.js';
 import moment from 'moment';
 import { ObjectId, WithId } from 'mongodb';
+import { getClanCapitalContributions } from '../helper/capital-contributions.helper.js';
 import { cardGallery, raidCard } from '../struct/image-helper.js';
 import { padStart } from '../util/helper.js';
 import { Season, Util } from '../util/toolkit.js';
@@ -228,59 +229,13 @@ export class CapitalLog extends RootLog {
     if (!res.ok) return null;
 
     const { endTime, startTime } = Util.getRaidWeekEndTimestamp();
-    const lastMonday = moment(startTime).subtract(4, 'days').toDate();
+    const contributions = await getClanCapitalContributions(clan.tag, startTime);
 
-    const contributions = await this.client.db
-      .collection(Collections.CAPITAL_CONTRIBUTIONS)
-      .aggregate<CapitalContributionsEntity & { total: number }>([
-        {
-          $match: {
-            'clan.tag': clan.tag
-          }
-        },
-        {
-          $match: {
-            createdAt: {
-              $gt: lastMonday,
-              $lt: endTime
-            }
-          }
-        },
-        {
-          $addFields: {
-            total: {
-              $subtract: ['$current', '$initial']
-            }
-          }
-        },
-        {
-          $group: {
-            _id: '$tag',
-            name: {
-              $first: '$name'
-            },
-            tag: {
-              $first: '$tag'
-            },
-            total: {
-              $sum: '$total'
-            }
-          }
-        },
-        {
-          $sort: {
-            total: -1
-          }
-        }
-      ])
-      .toArray();
-
-    const embed = this.getCapitalContributionsEmbed({
+    return this.getCapitalContributionsEmbed({
       clan,
-      weekend: Util.raidWeekDateFormat(lastMonday, endTime),
+      weekend: Util.raidWeekDateFormat(startTime, endTime),
       contributions
     });
-    return embed;
   }
 
   private getCapitalContributionsEmbed({
@@ -290,13 +245,12 @@ export class CapitalLog extends RootLog {
   }: {
     clan: APIClan;
     weekend: string;
-    contributions: (CapitalContributionsEntity & { total: number })[];
+    contributions: { tag: string; contributed: number }[];
   }) {
     const members: { name: string; raids: number }[] = [];
     clan.memberList.forEach((member) => {
       const attack = contributions.find((attack) => attack.tag === member.tag);
-      if (attack) members.push({ name: member.name, raids: attack.total });
-      else members.push({ name: member.name, raids: 0 });
+      members.push({ name: member.name, raids: attack?.contributed ?? 0 });
     });
 
     members.sort((a, b) => b.raids - a.raids);
