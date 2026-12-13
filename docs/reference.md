@@ -239,7 +239,6 @@ Defined as enum `Collections` in [src/util/constants.ts](src/util/constants.ts).
 | `ClanWars` | War history and data |
 | `ClanGames` | Clan games participation |
 | `ClanGamesPoints` | Per-player clan games points |
-| `CapitalContributions` | Capital gold contributions |
 | `CapitalRaidSeasons` | Capital raid season data |
 | `ClanRanks` | Ranked clan listings |
 | `ClanCategories` | Guild clan categorization |

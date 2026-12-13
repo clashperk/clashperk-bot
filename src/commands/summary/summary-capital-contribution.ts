@@ -1,4 +1,3 @@
-import { Collections } from '@app/constants';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -7,6 +6,11 @@ import {
   EmbedBuilder
 } from 'discord.js';
 import moment from 'moment';
+import {
+  getClanCapitalContributions,
+  monthRaidWeeks,
+  raidWeekStart
+} from '../../helper/capital-contributions.helper.js';
 import { Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { padStart } from '../../util/helper.js';
@@ -34,79 +38,29 @@ export default class SummaryCapitalContributionCommand extends Command {
     });
     if (!clans) return;
 
-    const startWeek = moment(week).utc(true).add(7, 'h').utc().toDate();
-    const endWeek = moment(week).utc(true).add(7, 'd').add(7, 'h').toDate();
+    const [startDate, endDate] = week
+      ? [raidWeekStart(week), raidWeekStart(week)]
+      : monthRaidWeeks(season);
+    const perClan = await Promise.all(
+      clans.map((clan) => getClanCapitalContributions(clan.tag, startDate, endDate))
+    );
 
-    const result = await this.client.db
-      .collection(Collections.CAPITAL_CONTRIBUTIONS)
-      .aggregate<{
-        clans: { name: string; tag: string; total: number }[];
-        members: { name: string; tag: string; total: number }[];
-      }>([
-        {
-          $match: {
-            ...(week
-              ? { createdAt: { $gt: startWeek, $lt: endWeek } }
-              : { createdAt: { $gt: new Date(startWeek), $lt: new Date() } }),
-            'clan.tag': { $in: clans.map((clan) => clan.tag) }
-          }
-        },
-        {
-          $addFields: {
-            total: {
-              $subtract: ['$current', '$initial']
-            }
-          }
-        },
-        {
-          $facet: {
-            clans: [
-              {
-                $group: {
-                  _id: '$clan.tag',
-                  total: { $sum: '$total' },
-                  name: { $first: '$clan.name' },
-                  tag: { $first: '$clan.tag' }
-                }
-              },
-              {
-                $sort: {
-                  total: -1
-                }
-              }
-            ],
-            members: [
-              {
-                $group: {
-                  _id: '$tag',
-                  name: { $first: '$name' },
-                  tag: { $first: 'tag' },
-                  total: { $sum: '$total' }
-                }
-              },
-              {
-                $project: {
-                  name: 1,
-                  tag: 1,
-                  total: 1
-                }
-              },
-              {
-                $sort: {
-                  total: -1
-                }
-              },
-              {
-                $limit: 99
-              }
-            ]
-          }
-        }
-      ])
-      .next();
+    const clansGroup = clans
+      .map((clan, i) => ({
+        name: clan.name,
+        tag: clan.tag,
+        total: perClan[i].reduce((sum, item) => sum + item.contributed, 0)
+      }))
+      .filter((clan) => clan.total > 0)
+      .sort((a, b) => b.total - a.total);
 
-    const clansGroup = result?.clans ?? [];
-    const membersGroup = result?.members ?? [];
+    const members = new Map<string, { name: string; tag: string; total: number }>();
+    for (const item of perClan.flat()) {
+      const member = members.get(item.tag) ?? { name: item.name, tag: item.tag, total: 0 };
+      member.total += item.contributed;
+      members.set(item.tag, member);
+    }
+    const membersGroup = [...members.values()].sort((a, b) => b.total - a.total).slice(0, 99);
     const maxPad = Math.max(...clansGroup.map((clan) => clan.total.toString().length));
 
     const embed = new EmbedBuilder();
@@ -145,7 +99,9 @@ export default class SummaryCapitalContributionCommand extends Command {
     }
 
     if (week) {
-      embed.setFooter({ text: `Week ${Util.raidWeekDateFormat(startWeek, endWeek)}` });
+      embed.setFooter({
+        text: `Week ${Util.raidWeekDateFormat(startDate, moment(startDate).add(7, 'd').toDate())}`
+      });
     } else {
       embed.setFooter({ text: `Season ${season}` });
     }
