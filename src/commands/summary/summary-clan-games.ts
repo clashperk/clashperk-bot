@@ -12,7 +12,14 @@ import moment from 'moment';
 import { Command } from '../../lib/handlers.js';
 import { CreateGoogleSheet, createGoogleSheet } from '../../struct/google.js';
 import { EMOJIS } from '../../util/emojis.js';
-import { clanGamesSortingAlgorithm, getExportComponents, padStart } from '../../util/helper.js';
+import {
+  clanGamesFinishedField,
+  clanGamesMaxPoints,
+  clanGamesSortingAlgorithm,
+  clanGamesWindow,
+  getExportComponents,
+  padStart
+} from '../../util/helper.js';
 import { Util } from '../../util/toolkit.js';
 
 export default class SummaryClanGamesCommand extends Command {
@@ -128,7 +135,7 @@ export default class SummaryClanGamesCommand extends Command {
           { name: 'POINTS', width: 100, align: 'RIGHT' },
           { name: 'FINISHED', width: 160, align: 'RIGHT' }
         ],
-        rows: members.map((m) => [m.name, m.tag, m.clan.name, m.points, m.completedAt])
+        rows: members.map((m) => [m.name, m.tag, m.clan.name, m.points, m.finishedAt])
       }
     ];
 
@@ -172,7 +179,7 @@ export default class SummaryClanGamesCommand extends Command {
         name: string;
         tag: string;
         points: number;
-        completedAt?: Date;
+        finishedAt?: Date;
         timeTaken?: number;
       }[];
       maxPoints?: boolean;
@@ -180,14 +187,15 @@ export default class SummaryClanGamesCommand extends Command {
       showTime?: boolean;
     }
   ) {
+    const maxSeasonPoints = clanGamesMaxPoints(seasonId);
     const total = members.reduce(
-      (prev, mem) => prev + (maxPoints ? mem.points : Math.min(mem.points, this.MAX)),
+      (prev, mem) => prev + (maxPoints ? mem.points : Math.min(mem.points, maxSeasonPoints)),
       0
     );
     members
       .sort((a, b) => b.points - a.points)
       .sort((a, b) =>
-        clanGamesSortingAlgorithm(a.completedAt?.getTime() ?? 0, b.completedAt?.getTime() ?? 0)
+        clanGamesSortingAlgorithm(a.finishedAt?.getTime() ?? 0, b.finishedAt?.getTime() ?? 0)
       );
 
     const embed = new EmbedBuilder()
@@ -205,7 +213,7 @@ export default class SummaryClanGamesCommand extends Command {
             .slice(0, 99)
             // TODO: fix timing issues
             .filter((d) =>
-              showTime ? d.points >= this.MAX && d.timeTaken && d.timeTaken > 0 : true
+              showTime ? d.points >= maxSeasonPoints && d.timeTaken && d.timeTaken > 0 : true
             )
             .map((m, i) => {
               const completionTime = this._formatTime(m.timeTaken).padStart(7, ' ');
@@ -225,11 +233,6 @@ export default class SummaryClanGamesCommand extends Command {
     return embed;
   }
 
-  private get MAX() {
-    if (new Date().getDate() >= 22) return Util.getClanGamesMaxPoints();
-    return 4000;
-  }
-
   private getSeasonId(seasonId?: string) {
     if (seasonId) return seasonId;
     return this.latestSeason;
@@ -242,37 +245,31 @@ export default class SummaryClanGamesCommand extends Command {
   }
 
   private query(clanTags: string[], seasonId: string) {
-    const _clanGamesStartTimestamp = moment(seasonId).add(21, 'days').hour(8).toDate().getTime();
+    const maxPoints = clanGamesMaxPoints(seasonId);
+    const { startTime } = clanGamesWindow(seasonId);
     const cursor = this.client.db.collection(Collections.CLAN_GAMES_POINTS).aggregate<{
       clans: { name: string; tag: string; points: number; players: number }[];
       members: ClanGamesMember[];
     }>([
+      { $match: { __clans: { $in: clanTags }, season: seasonId } },
+      { $unwind: '$clans' },
+      { $match: { 'clans.tag': { $in: clanTags } } },
       {
-        $match: { __clans: { $in: clanTags }, season: seasonId }
-      },
-      {
-        $set: {
-          clan: {
-            $arrayElemAt: ['$clans', 0]
-          }
+        $group: {
+          _id: { tag: '$tag', clan: '$clans.tag' },
+          name: { $first: '$name' },
+          tag: { $first: '$tag' },
+          clan: { $first: { name: '$clans.name', tag: '$clans.tag' } },
+          clanPoints: { $sum: '$clans.score' },
+          total: { $first: { $subtract: ['$current', '$initial'] } },
+          clanCount: { $first: { $size: '$__clans' } },
+          finishedAt: { $first: '$' + clanGamesFinishedField(seasonId) }
         }
       },
+      // Matches clanGamesPointsIn: only a player counted in several clans takes the split.
       {
-        $project: {
-          points: {
-            $subtract: ['$current', '$initial']
-          },
-          timeTaken: {
-            $dateDiff: {
-              startDate: '$completedAt',
-              endDate: '$$NOW',
-              unit: 'millisecond'
-            }
-          },
-          completedAt: '$completedAt',
-          name: 1,
-          tag: 1,
-          clan: { name: 1, tag: 1 }
+        $set: {
+          points: { $cond: [{ $gt: ['$clanCount', 1] }, '$clanPoints', '$total'] }
         }
       },
       {
@@ -281,53 +278,20 @@ export default class SummaryClanGamesCommand extends Command {
             {
               $group: {
                 _id: '$clan.tag',
-                name: {
-                  $first: '$clan.name'
-                },
-                tag: {
-                  $first: '$clan.tag'
-                },
-                points: {
-                  $sum: {
-                    $min: ['$points', this.MAX]
-                  }
-                },
-                players: {
-                  $sum: {
-                    $cond: {
-                      if: { $gte: ['$points', 1] },
-                      then: 1,
-                      else: 0
-                    }
-                  }
-                }
+                name: { $first: '$clan.name' },
+                tag: { $first: '$clan.tag' },
+                points: { $sum: { $min: ['$points', maxPoints] } },
+                players: { $sum: { $cond: [{ $gte: ['$points', 1] }, 1, 0] } }
               }
             },
-            {
-              $match: {
-                _id: { $in: clanTags }
-              }
-            },
-            {
-              $sort: {
-                points: -1
-              }
-            }
+            { $sort: { points: -1 } }
           ],
           members: [
-            {
-              $sort: {
-                points: -1
-              }
-            },
+            { $sort: { points: -1 } },
             {
               $set: {
                 timeTaken: {
-                  $dateDiff: {
-                    startDate: new Date(_clanGamesStartTimestamp),
-                    endDate: '$completedAt',
-                    unit: 'millisecond'
-                  }
+                  $dateDiff: { startDate: startTime, endDate: '$finishedAt', unit: 'millisecond' }
                 }
               }
             }
@@ -336,7 +300,7 @@ export default class SummaryClanGamesCommand extends Command {
       }
     ]);
 
-    return cursor.next()!;
+    return cursor.next();
   }
 
   private _formatTime(diff?: number) {
@@ -352,7 +316,7 @@ interface ClanGamesMember {
   name: string;
   tag: string;
   points: number;
-  completedAt?: Date;
+  finishedAt?: Date;
   timeTaken?: number;
   clan: {
     name: string;

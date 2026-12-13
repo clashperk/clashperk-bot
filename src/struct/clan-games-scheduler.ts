@@ -20,6 +20,7 @@ import { Collection, ObjectId, WithId } from 'mongodb';
 import { unique } from 'radash';
 import type { ExclusionConfig } from '../commands/reminders/reminders-config.js';
 import { ORANGE_NUMBERS } from '../util/emojis.js';
+import { clanGamesMaxPoints, clanGamesPointsIn } from '../util/helper.js';
 import { Season, Util } from '../util/toolkit.js';
 import { ReminderDeleteReasons } from './capital-raid-scheduler.js';
 import { Client } from './client.js';
@@ -205,7 +206,11 @@ export class ClanGamesScheduler {
 
       members.push({
         ...member,
-        points: mem ? member.points - mem.initial : 0
+        points: !mem
+          ? 0
+          : mem.__clans.length > 1
+            ? clanGamesPointsIn(mem, clan.tag)
+            : member.points - mem.initial
       });
     }
 
@@ -230,7 +235,7 @@ export class ClanGamesScheduler {
       .filter((mem) => {
         return (
           mem.points <
-          (reminder.minPoints === 0 ? Util.getClanGamesMaxPoints() : reminder.minPoints)
+          (reminder.minPoints === 0 ? clanGamesMaxPoints(Season.monthId) : reminder.minPoints)
         );
       })
       .filter((m) => (reminder.allMembers ? m.points >= 0 : m.points >= 1))
@@ -292,7 +297,7 @@ export class ClanGamesScheduler {
           members
             .map((mem, i) => {
               const ping = i === 0 && mention !== '0x' ? ` ${mention}` : '';
-              const hits = ` (${mem.points}/${reminder.minPoints === 0 ? Util.getClanGamesMaxPoints() : reminder.minPoints})`;
+              const hits = ` (${mem.points}/${reminder.minPoints === 0 ? clanGamesMaxPoints(Season.monthId) : reminder.minPoints})`;
               const prefix = mention === '0x' && i === 0 ? '\n' : '\u200e';
               return `${prefix}${ORANGE_NUMBERS[mem.townHallLevel]} ${ping} ${escapeMarkdown(mem.name)}${hits}`;
             })

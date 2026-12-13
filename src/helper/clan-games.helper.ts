@@ -17,7 +17,7 @@ export const clanGamesEmbedMaker = (
     members: { name: string; points: number }[];
   }
 ) => {
-  const maxPoints = clanGamesMaxPoints(new Date(seasonId).getMonth());
+  const maxPoints = clanGamesMaxPoints(seasonId);
   const total = members.reduce((prev, mem) => prev + Math.min(mem.points, maxPoints), 0);
   const maxTotal = maxPoints === 5000 ? 75000 : 50000;
   const tiers = [3000, 7500, 12000, 18000, 30000, 50000, 75000];

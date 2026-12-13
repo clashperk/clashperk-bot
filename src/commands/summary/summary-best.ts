@@ -13,6 +13,7 @@ import {
 import moment from 'moment';
 import { Command } from '../../lib/handlers.js';
 import { BLUE_NUMBERS, EMOJIS } from '../../util/emojis.js';
+import { clanGamesFinishedField } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
 
 interface AggregatedValue {
@@ -211,7 +212,13 @@ export default class SummaryBestCommand extends Command {
               { $match: { season: clanGamesMonth } },
               { $set: { clan: { $arrayElemAt: ['$__clans', 0] } } },
               { $match: { clan: { $in: clans.map((c) => c.tag) } } },
-              { $project: { current: 1, initial: 1, completedAt: 1 } }
+              {
+                $project: {
+                  current: 1,
+                  initial: 1,
+                  finishedAt: '$' + clanGamesFinishedField(clanGamesMonth)
+                }
+              }
             ]
           }
         },
@@ -234,12 +241,12 @@ export default class SummaryBestCommand extends Command {
             },
             _clanGamesCompletionTime: {
               $dateDiff: {
-                startDate: '$_clanGames.completedAt',
+                startDate: '$_clanGames.finishedAt',
                 endDate: '$$NOW',
                 unit: 'millisecond'
               }
             },
-            _clanGamesCompletedAt: '$_clanGames.completedAt',
+            _clanGamesCompletedAt: '$_clanGames.finishedAt',
             _donations: {
               $sum: ['$_troops', '$_spells', '$_sieges']
             },
