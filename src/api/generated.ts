@@ -120,6 +120,13 @@ export enum ButtonTokenField {
   HIDDEN = "hidden",
 }
 
+export enum FlagRuleTrigger {
+  WAR_MISSED_ATTACKS = "war_missed_attacks",
+  CWL_MISSED_ATTACKS = "cwl_missed_attacks",
+  RAID_ATTACKS = "raid_attacks",
+  CLAN_GAMES_POINTS = "clan_games_points",
+}
+
 export enum FlagType {
   BAN = "ban",
   STRIKE = "strike",
@@ -169,6 +176,8 @@ export enum ClanLogType {
   CLAN_GAMES_EMBED_LOG = "clan_games_embed_log",
   LAST_SEEN_EMBED_LOG = "last_seen_embed_log",
   LEGEND_ATTACKS_DAILY_SUMMARY_LOG = "legend_attacks_daily_summary_log",
+  LEGEND_BATTLES_LOG = "legend_battles_log",
+  RANKED_BATTLES_LOG = "ranked_battles_log",
   CLAN_CAPITAL_WEEKLY_SUMMARY_LOG = "clan_capital_weekly_summary_log",
   CLAN_CAPITAL_CONTRIBUTION_LOG = "clan_capital_contribution_log",
   CLAN_CAPITAL_RAID_LOG = "clan_capital_raid_log",
@@ -283,6 +292,10 @@ export enum ErrorCodes {
   GIVEAWAY_NOT_IN_CLAN = "GIVEAWAY_NOT_IN_CLAN",
   GAME_EXPORT_NOT_FOUND = "GAME_EXPORT_NOT_FOUND",
   TICKET_PANEL_NOT_FOUND = "TICKET_PANEL_NOT_FOUND",
+  FLAG_RULE_LIMIT_REACHED = "FLAG_RULE_LIMIT_REACHED",
+  FLAG_RULE_THRESHOLD_INVALID = "FLAG_RULE_THRESHOLD_INVALID",
+  FLAG_RULE_CLAN_NOT_FOUND = "FLAG_RULE_CLAN_NOT_FOUND",
+  FLAG_RULE_OVERLAP = "FLAG_RULE_OVERLAP",
 }
 
 export interface ErrorResponseDto {
@@ -295,8 +308,8 @@ export interface ErrorResponseDto {
 }
 
 export interface JwtUserInput {
-  /** How a dashboard user signed up. Missing on API tokens and older sessions, read as Discord. */
-  provider?: "discord" | "google" | "email";
+  /** How a dashboard user signed up, or `telegram` for the Telegram bot's users. Missing on API tokens and older sessions, read as Discord. */
+  provider?: "discord" | "google" | "email" | "telegram";
   roles: string[];
   jti: string;
   userId: string;
@@ -462,7 +475,7 @@ export interface ClanActivityInputDto {
   days?: number;
   /**
    * @min 1
-   * @max 1000
+   * @max 10000
    * @default 50
    */
   limit?: number;
@@ -805,6 +818,34 @@ export interface CapitalContributionDto {
   items: CapitalContributionItemDto[];
 }
 
+export interface ClanCapitalContributionDto {
+  /** The raid week, by the date of the Friday it starts on at 07:00 UTC. */
+  weekId: string;
+  tag: string;
+  name: string;
+  contributed: number;
+  /** @format date-time */
+  lastContributedAt: string;
+}
+
+export interface ClanCapitalContributionsDto {
+  /** One item per raid week and player, newest week first, then most gold first. */
+  items: ClanCapitalContributionDto[];
+}
+
+export interface CapitalContributionLogDto {
+  tag: string;
+  name: string;
+  contributed: number;
+  /** @format date-time */
+  createdAt: string;
+}
+
+export interface CapitalContributionLogsDto {
+  /** Each contribution seen in the last 7 days, newest first. */
+  items: CapitalContributionLogDto[];
+}
+
 export interface CapitalRaidMemberDto {
   name: string;
   tag: string;
@@ -1141,6 +1182,23 @@ export interface BattleLogItemsDto {
   items: BattleLogDto[];
 }
 
+export interface PlayerCapitalContributionWeekDto {
+  /** The raid week, by the date of the Friday it starts on at 07:00 UTC. */
+  weekId: string;
+  /** Gold given to every clan that week. */
+  contributed: number;
+  /** @format date-time */
+  lastContributedAt: string;
+}
+
+export interface PlayerCapitalContributionsDto {
+  tag: string;
+  /** The latest name seen, null without any contribution in the range. */
+  name: string | null;
+  /** One item per raid week with a contribution, newest first. */
+  items: PlayerCapitalContributionWeekDto[];
+}
+
 export interface BattleLogLeaderboardInputDto {
   /**
    * The league season's start date. A legacy `YYYY-MM` season id is still accepted.
@@ -1386,18 +1444,18 @@ export interface LegendSeasonsDto {
   items: LegendSeasonDto[];
 }
 
-export interface LegendRankDto {
-  tag: string;
-  name: string;
-  rank: number;
-  trophies: number;
-}
-
 export interface LegendRankAtTrophiesDto {
   tag: string;
   trophies: number;
   /** Among the players ClashPerk tracks this season, not counting this player's own last trophies. */
   rank: number;
+}
+
+export interface LegendRankDto {
+  tag: string;
+  name: string;
+  rank: number;
+  trophies: number;
 }
 
 export interface RankingLocationDto {
@@ -2546,8 +2604,8 @@ export interface PlanLaneDto {
 }
 
 export interface PlannedUpgradeDto {
-  /** For a supercharge, the levels count supercharge steps. */
-  step: "level" | "supercharge";
+  /** For a supercharge, the levels count supercharge steps. A Gear Up keeps the level. */
+  step: "level" | "supercharge" | "gearUp";
   laneId: string;
   itemId: number;
   name: string;
@@ -2885,6 +2943,8 @@ export interface GuildChannelDto {
   hasWebhook: boolean;
   /** Permissions `/debug` checks that ClashPerk lacks here (a thread's are its channel's), e.g. `Send Messages`. */
   missingPermissions: string[];
+  /** ClashPerk can ping every role here, @everyone and @here included, not only mentionable roles. */
+  mentionsAllRoles: boolean;
 }
 
 export interface GuildCategoryDto {
@@ -2908,6 +2968,8 @@ export interface GuildRoleDto {
   name: string;
   color: number;
   position: number;
+  /** Anyone can ping it. Otherwise only a sender allowed to mention every role can. */
+  mentionable: boolean;
 }
 
 export interface BotPermissionsDto {
@@ -3203,6 +3265,16 @@ export interface FlagAuthorDto {
   displayName: string;
 }
 
+export interface FlagSourceDto {
+  trigger: FlagRuleTrigger;
+  ruleId: string;
+  eventId: string;
+  /** The opponent for wars, null for raid weekends and Clan Games. */
+  eventName: string | null;
+  /** Missed attacks for war rules, attacks made for raid rules, points for Clan Games. */
+  value: number;
+}
+
 export interface FlagDto {
   flagType: FlagType;
   id: string;
@@ -3221,6 +3293,8 @@ export interface FlagDto {
   /** @format date-time */
   createdAt: string;
   createdBy: FlagAuthorDto;
+  /** Null for flags a member added. */
+  source: FlagSourceDto | null;
 }
 
 export interface FlagsDto {
@@ -3257,6 +3331,77 @@ export interface FlagInput {
    * @max 100
    */
   flagImpact?: number;
+}
+
+export interface FlagRuleDto {
+  trigger: FlagRuleTrigger;
+  flagType: FlagType;
+  id: string;
+  isEnabled: boolean;
+  /** Empty for every clan of the server. */
+  clanTags: string[];
+  /** Missed attacks at least for wars, attacks fewer than for raids, points fewer than for Clan Games. */
+  threshold: number;
+  flagImpact: number;
+  isPerMissedAttack: boolean;
+  expiresInDays: number | null;
+  reason: string;
+  isPlayerDmEnabled: boolean;
+  exemptTags: string[];
+  createdByUserId: string;
+  /** @format date-time */
+  createdAt: string;
+  /** @format date-time */
+  updatedAt: string;
+}
+
+export interface FlagRulesDto {
+  items: FlagRuleDto[];
+  limit: number;
+}
+
+export interface FlagRuleInput {
+  trigger: FlagRuleTrigger;
+  flagType: FlagType;
+  /** Defaults to true. */
+  isEnabled?: boolean;
+  /**
+   * Empty for every clan of the server. Each must be one of its clans.
+   * @maxItems 50
+   */
+  clanTags: string[];
+  /**
+   * War 1 to 2, CWL 1, raids 1 to 6, Clan Games 1 to 10,000.
+   * @min 1
+   * @max 10000
+   */
+  threshold: number;
+  /**
+   * Strike points, 1 to 100. Defaults to 1. Bans are always 1.
+   * @min 1
+   * @max 100
+   */
+  flagImpact?: number;
+  /** Wars only: the strike points count once per missed attack. */
+  isPerMissedAttack?: boolean;
+  /**
+   * Leave out or null for flags that never expire.
+   * @min 1
+   * @max 36500
+   */
+  expiresInDays?: number | null;
+  /**
+   * @minLength 1
+   * @maxLength 256
+   */
+  reason: string;
+  /** DM players who have a linked account. */
+  isPlayerDmEnabled?: boolean;
+  /**
+   * Players this rule never flags.
+   * @maxItems 100
+   */
+  exemptTags?: string[];
 }
 
 export interface ListMemberDto {
@@ -3300,6 +3445,8 @@ export interface WelcomeLogDto {
 export interface ServerLogsDto {
   flagAlert: FlagAlertLogDto | null;
   rosterChangelog: ServerLogChannelDto | null;
+  /** Every new ban or strike, one message per event or batch, mentioning the players. */
+  newFlags: ServerLogChannelDto | null;
   maintenance: ServerLogChannelDto | null;
   welcome: WelcomeLogDto | null;
 }
@@ -4781,6 +4928,32 @@ export type GetClanCapitalContributionsData = CapitalContributionDto;
 
 export type GetClanCapitalContributionsError = ErrorResponseDto;
 
+export interface GetClanCapitalContributionWeeksParams {
+  /**
+   * Date string or timestamp in milliseconds
+   * @format date-time
+   */
+  startDate?: string;
+  /**
+   * Date string or timestamp in milliseconds
+   * @format date-time
+   */
+  endDate?: string;
+  clanTag: string;
+}
+
+export type GetClanCapitalContributionWeeksData = ClanCapitalContributionsDto;
+
+export type GetClanCapitalContributionWeeksError = ErrorResponseDto;
+
+export interface GetClanCapitalContributionLogsParams {
+  clanTag: string;
+}
+
+export type GetClanCapitalContributionLogsData = CapitalContributionLogsDto;
+
+export type GetClanCapitalContributionLogsError = ErrorResponseDto;
+
 export interface GetClanCapitalRaidsParams {
   /**
    * @min 1
@@ -4876,6 +5049,24 @@ export interface GetPlayerBattleLogParams {
 export type GetPlayerBattleLogData = BattleLogItemsDto;
 
 export type GetPlayerBattleLogError = ErrorResponseDto;
+
+export interface GetPlayerCapitalContributionsParams {
+  /**
+   * Date string or timestamp in milliseconds
+   * @format date-time
+   */
+  startDate?: string;
+  /**
+   * Date string or timestamp in milliseconds
+   * @format date-time
+   */
+  endDate?: string;
+  playerTag: string;
+}
+
+export type GetPlayerCapitalContributionsData = PlayerCapitalContributionsDto;
+
+export type GetPlayerCapitalContributionsError = ErrorResponseDto;
 
 export interface GetPlayerDailyBattlesParams {
   playerTag: string;
@@ -5907,6 +6098,40 @@ export type DeleteFlagData = any;
 
 export type DeleteFlagError = ErrorResponseDto;
 
+export interface ListFlagRulesParams {
+  guildId: string;
+}
+
+export type ListFlagRulesData = FlagRulesDto;
+
+export type ListFlagRulesError = ErrorResponseDto;
+
+export interface CreateFlagRuleParams {
+  guildId: string;
+}
+
+export type CreateFlagRuleData = FlagRuleDto;
+
+export type CreateFlagRuleError = ErrorResponseDto;
+
+export interface UpdateFlagRuleParams {
+  guildId: string;
+  ruleId: string;
+}
+
+export type UpdateFlagRuleData = FlagRuleDto;
+
+export type UpdateFlagRuleError = ErrorResponseDto;
+
+export interface DeleteFlagRuleParams {
+  guildId: string;
+  ruleId: string;
+}
+
+export type DeleteFlagRuleData = any;
+
+export type DeleteFlagRuleError = ErrorResponseDto;
+
 export interface SearchMembersParams {
   query: string;
   guildId: string;
@@ -5955,6 +6180,22 @@ export interface DeleteRosterChangelogParams {
 export type DeleteRosterChangelogData = ServerLogsDto;
 
 export type DeleteRosterChangelogError = ErrorResponseDto;
+
+export interface SaveNewFlagsLogParams {
+  guildId: string;
+}
+
+export type SaveNewFlagsLogData = ServerLogsDto;
+
+export type SaveNewFlagsLogError = ErrorResponseDto;
+
+export interface DeleteNewFlagsLogParams {
+  guildId: string;
+}
+
+export type DeleteNewFlagsLogData = ServerLogsDto;
+
+export type DeleteNewFlagsLogError = ErrorResponseDto;
 
 export interface SaveMaintenanceLogParams {
   guildId: string;
@@ -6937,6 +7178,57 @@ export namespace Clans {
   }
 
   /**
+   * @description Totals per raid week and player, for gold given to this clan. A raid week starts Friday 07:00 UTC and is named by that Friday. Up to 26 weeks.
+   * @tags Clans
+   * @name GetClanCapitalContributionWeeks
+   * @summary Get a clan's Capital Gold contributed per raid week
+   * @request GET:/clans/{clanTag}/capital-contributions
+   * @secure
+   * @response `200` `GetClanCapitalContributionWeeksData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetClanCapitalContributionWeeks {
+    export type RequestParams = {
+      clanTag: string;
+    };
+    export type RequestQuery = {
+      /**
+       * Date string or timestamp in milliseconds
+       * @format date-time
+       */
+      startDate?: string;
+      /**
+       * Date string or timestamp in milliseconds
+       * @format date-time
+       */
+      endDate?: string;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetClanCapitalContributionWeeksData;
+  }
+
+  /**
+   * No description
+   * @tags Clans
+   * @name GetClanCapitalContributionLogs
+   * @summary List a clan's Capital Gold contributions from the last 7 days
+   * @request GET:/clans/{clanTag}/capital-contributions/logs
+   * @secure
+   * @response `200` `GetClanCapitalContributionLogsData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetClanCapitalContributionLogs {
+    export type RequestParams = {
+      clanTag: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetClanCapitalContributionLogsData;
+  }
+
+  /**
    * No description
    * @tags Clans
    * @name GetClanCapitalRaids
@@ -7144,6 +7436,37 @@ export namespace Players {
     export type RequestBody = never;
     export type RequestHeaders = {};
     export type ResponseBody = GetPlayerBattleLogData;
+  }
+
+  /**
+   * @description Totals per raid week, across every clan the player gave to. A raid week starts Friday 07:00 UTC and is named by that Friday. Up to 26 weeks.
+   * @tags Players
+   * @name GetPlayerCapitalContributions
+   * @summary Get a player's Capital Gold contributed per raid week
+   * @request GET:/players/{playerTag}/capital-contributions
+   * @secure
+   * @response `200` `GetPlayerCapitalContributionsData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetPlayerCapitalContributions {
+    export type RequestParams = {
+      playerTag: string;
+    };
+    export type RequestQuery = {
+      /**
+       * Date string or timestamp in milliseconds
+       * @format date-time
+       */
+      startDate?: string;
+      /**
+       * Date string or timestamp in milliseconds
+       * @format date-time
+       */
+      endDate?: string;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetPlayerCapitalContributionsData;
   }
 
   /**
@@ -7454,6 +7777,34 @@ export namespace Legends {
     export type RequestBody = never;
     export type RequestHeaders = {};
     export type ResponseBody = GetLegendSeasonsData;
+  }
+
+  /**
+   * @description The rank among the players ClashPerk tracks this season, so it may differ from the game. Use it for the trophies after a battle, before the player has been tracked again.
+   * @tags Legends
+   * @name GetLegendRankAtTrophies
+   * @summary Get a player's legend rank at a trophy count
+   * @request GET:/legends/{playerTag}/rank
+   * @secure
+   * @response `200` `GetLegendRankAtTrophiesData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetLegendRankAtTrophies {
+    export type RequestParams = {
+      playerTag: string;
+    };
+    export type RequestQuery = {
+      /**
+       * The trophies to rank the player at, such as their trophies after a battle.
+       * @min 0
+       * @max 10000
+       * @example 5376
+       */
+      trophies: number;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetLegendRankAtTrophiesData;
   }
 
   /**
@@ -9876,6 +10227,88 @@ export namespace Guilds {
   }
 
   /**
+   * @description Rules add strikes or bans when a war, raid weekend or Clan Games ends. A server can have up to 10.
+   * @tags Guilds
+   * @name ListFlagRules
+   * @summary List the server's auto strike rules
+   * @request GET:/guilds/{guildId}/flag-rules
+   * @secure
+   * @response `200` `ListFlagRulesData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace ListFlagRules {
+    export type RequestParams = {
+      guildId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = ListFlagRulesData;
+  }
+
+  /**
+   * @description A rule only counts events that end after it is turned on.
+   * @tags Guilds
+   * @name CreateFlagRule
+   * @summary Create an auto strike rule
+   * @request POST:/guilds/{guildId}/flag-rules
+   * @secure
+   * @response `201` `CreateFlagRuleData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace CreateFlagRule {
+    export type RequestParams = {
+      guildId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = FlagRuleInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = CreateFlagRuleData;
+  }
+
+  /**
+   * @description Send the whole rule. Turning a rule back on skips the events that ended while it was off.
+   * @tags Guilds
+   * @name UpdateFlagRule
+   * @summary Replace an auto strike rule
+   * @request PUT:/guilds/{guildId}/flag-rules/{ruleId}
+   * @secure
+   * @response `200` `UpdateFlagRuleData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace UpdateFlagRule {
+    export type RequestParams = {
+      guildId: string;
+      ruleId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = FlagRuleInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = UpdateFlagRuleData;
+  }
+
+  /**
+   * @description Strikes the rule already added stay.
+   * @tags Guilds
+   * @name DeleteFlagRule
+   * @summary Delete an auto strike rule
+   * @request DELETE:/guilds/{guildId}/flag-rules/{ruleId}
+   * @secure
+   * @response `204` `DeleteFlagRuleData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace DeleteFlagRule {
+    export type RequestParams = {
+      guildId: string;
+      ruleId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = DeleteFlagRuleData;
+  }
+
+  /**
    * @description Finds members whose username or server nickname starts with what you type. Returns up to 50.
    * @tags Guilds
    * @name SearchMembers
@@ -9995,6 +10428,46 @@ export namespace Guilds {
     export type RequestBody = never;
     export type RequestHeaders = {};
     export type ResponseBody = DeleteRosterChangelogData;
+  }
+
+  /**
+   * @description ClashPerk posts every new ban or strike here and mentions the player. Flags from one war, raid weekend or batch share a message.
+   * @tags Guilds
+   * @name SaveNewFlagsLog
+   * @summary Set up the new flags log
+   * @request PUT:/guilds/{guildId}/server-logs/new-flags
+   * @secure
+   * @response `200` `SaveNewFlagsLogData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace SaveNewFlagsLog {
+    export type RequestParams = {
+      guildId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = ServerLogChannelInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = SaveNewFlagsLogData;
+  }
+
+  /**
+   * No description
+   * @tags Guilds
+   * @name DeleteNewFlagsLog
+   * @summary Turn off the new flags log
+   * @request DELETE:/guilds/{guildId}/server-logs/new-flags
+   * @secure
+   * @response `200` `DeleteNewFlagsLogData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace DeleteNewFlagsLog {
+    export type RequestParams = {
+      guildId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = DeleteNewFlagsLogData;
   }
 
   /**
@@ -11064,7 +11537,7 @@ export class HttpClient<SecurityDataType = unknown> {
 
 /**
  * @title ClashPerk Discord Bot API
- * @version v2.0.218
+ * @version v2.0.273
  * @baseUrl /v1
  * @contact
  *
@@ -11693,6 +12166,59 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
+     * @description Totals per raid week and player, for gold given to this clan. A raid week starts Friday 07:00 UTC and is named by that Friday. Up to 26 weeks.
+     *
+     * @tags Clans
+     * @name GetClanCapitalContributionWeeks
+     * @summary Get a clan's Capital Gold contributed per raid week
+     * @request GET:/clans/{clanTag}/capital-contributions
+     * @secure
+     * @response `200` `GetClanCapitalContributionWeeksData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getClanCapitalContributionWeeks: (
+      { clanTag, ...query }: GetClanCapitalContributionWeeksParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<
+        GetClanCapitalContributionWeeksData,
+        GetClanCapitalContributionWeeksError
+      >({
+        path: `/clans/${clanTag}/capital-contributions`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Clans
+     * @name GetClanCapitalContributionLogs
+     * @summary List a clan's Capital Gold contributions from the last 7 days
+     * @request GET:/clans/{clanTag}/capital-contributions/logs
+     * @secure
+     * @response `200` `GetClanCapitalContributionLogsData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getClanCapitalContributionLogs: (
+      { clanTag }: GetClanCapitalContributionLogsParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<
+        GetClanCapitalContributionLogsData,
+        GetClanCapitalContributionLogsError
+      >({
+        path: `/clans/${clanTag}/capital-contributions/logs`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags Clans
@@ -11896,6 +12422,33 @@ export class Api<SecurityDataType extends unknown> {
       this.http.request<GetPlayerBattleLogData, GetPlayerBattleLogError>({
         path: `/players/${playerTag}/battle-log`,
         method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Totals per raid week, across every clan the player gave to. A raid week starts Friday 07:00 UTC and is named by that Friday. Up to 26 weeks.
+     *
+     * @tags Players
+     * @name GetPlayerCapitalContributions
+     * @summary Get a player's Capital Gold contributed per raid week
+     * @request GET:/players/{playerTag}/capital-contributions
+     * @secure
+     * @response `200` `GetPlayerCapitalContributionsData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getPlayerCapitalContributions: (
+      { playerTag, ...query }: GetPlayerCapitalContributionsParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<
+        GetPlayerCapitalContributionsData,
+        GetPlayerCapitalContributionsError
+      >({
+        path: `/players/${playerTag}/capital-contributions`,
+        method: "GET",
+        query: query,
         secure: true,
         format: "json",
         ...params,
@@ -12239,7 +12792,10 @@ export class Api<SecurityDataType extends unknown> {
       { playerTag, ...query }: GetLegendRankAtTrophiesParams,
       params: RequestParams = {},
     ) =>
-      this.http.request<GetLegendRankAtTrophiesData, GetLegendRankAtTrophiesError>({
+      this.http.request<
+        GetLegendRankAtTrophiesData,
+        GetLegendRankAtTrophiesError
+      >({
         path: `/legends/${playerTag}/rank`,
         method: "GET",
         query: query,
@@ -14979,6 +15535,103 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
+     * @description Rules add strikes or bans when a war, raid weekend or Clan Games ends. A server can have up to 10.
+     *
+     * @tags Guilds
+     * @name ListFlagRules
+     * @summary List the server's auto strike rules
+     * @request GET:/guilds/{guildId}/flag-rules
+     * @secure
+     * @response `200` `ListFlagRulesData`
+     * @response `500` `ErrorResponseDto`
+     */
+    listFlagRules: (
+      { guildId }: ListFlagRulesParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<ListFlagRulesData, ListFlagRulesError>({
+        path: `/guilds/${guildId}/flag-rules`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description A rule only counts events that end after it is turned on.
+     *
+     * @tags Guilds
+     * @name CreateFlagRule
+     * @summary Create an auto strike rule
+     * @request POST:/guilds/{guildId}/flag-rules
+     * @secure
+     * @response `201` `CreateFlagRuleData`
+     * @response `500` `ErrorResponseDto`
+     */
+    createFlagRule: (
+      { guildId }: CreateFlagRuleParams,
+      data: FlagRuleInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<CreateFlagRuleData, CreateFlagRuleError>({
+        path: `/guilds/${guildId}/flag-rules`,
+        method: "POST",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Send the whole rule. Turning a rule back on skips the events that ended while it was off.
+     *
+     * @tags Guilds
+     * @name UpdateFlagRule
+     * @summary Replace an auto strike rule
+     * @request PUT:/guilds/{guildId}/flag-rules/{ruleId}
+     * @secure
+     * @response `200` `UpdateFlagRuleData`
+     * @response `500` `ErrorResponseDto`
+     */
+    updateFlagRule: (
+      { guildId, ruleId }: UpdateFlagRuleParams,
+      data: FlagRuleInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<UpdateFlagRuleData, UpdateFlagRuleError>({
+        path: `/guilds/${guildId}/flag-rules/${ruleId}`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Strikes the rule already added stay.
+     *
+     * @tags Guilds
+     * @name DeleteFlagRule
+     * @summary Delete an auto strike rule
+     * @request DELETE:/guilds/{guildId}/flag-rules/{ruleId}
+     * @secure
+     * @response `204` `DeleteFlagRuleData`
+     * @response `500` `ErrorResponseDto`
+     */
+    deleteFlagRule: (
+      { guildId, ruleId }: DeleteFlagRuleParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<DeleteFlagRuleData, DeleteFlagRuleError>({
+        path: `/guilds/${guildId}/flag-rules/${ruleId}`,
+        method: "DELETE",
+        secure: true,
+        ...params,
+      }),
+
+    /**
      * @description Finds members whose username or server nickname starts with what you type. Returns up to 50.
      *
      * @tags Guilds
@@ -15117,6 +15770,55 @@ export class Api<SecurityDataType extends unknown> {
     ) =>
       this.http.request<DeleteRosterChangelogData, DeleteRosterChangelogError>({
         path: `/guilds/${guildId}/server-logs/roster-changelog`,
+        method: "DELETE",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description ClashPerk posts every new ban or strike here and mentions the player. Flags from one war, raid weekend or batch share a message.
+     *
+     * @tags Guilds
+     * @name SaveNewFlagsLog
+     * @summary Set up the new flags log
+     * @request PUT:/guilds/{guildId}/server-logs/new-flags
+     * @secure
+     * @response `200` `SaveNewFlagsLogData`
+     * @response `500` `ErrorResponseDto`
+     */
+    saveNewFlagsLog: (
+      { guildId }: SaveNewFlagsLogParams,
+      data: ServerLogChannelInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<SaveNewFlagsLogData, SaveNewFlagsLogError>({
+        path: `/guilds/${guildId}/server-logs/new-flags`,
+        method: "PUT",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * No description
+     *
+     * @tags Guilds
+     * @name DeleteNewFlagsLog
+     * @summary Turn off the new flags log
+     * @request DELETE:/guilds/{guildId}/server-logs/new-flags
+     * @secure
+     * @response `200` `DeleteNewFlagsLogData`
+     * @response `500` `ErrorResponseDto`
+     */
+    deleteNewFlagsLog: (
+      { guildId }: DeleteNewFlagsLogParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<DeleteNewFlagsLogData, DeleteNewFlagsLogError>({
+        path: `/guilds/${guildId}/server-logs/new-flags`,
         method: "DELETE",
         secure: true,
         format: "json",
