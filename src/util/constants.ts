@@ -139,7 +139,6 @@ export const enum Collections {
 
   GOOGLE_SHEETS = 'GoogleSheets',
 
-  CLAN_GAMES_POINTS = 'ClanGamesPoints',
   PLAYER_SEASONS = 'PlayerSeasons',
   CAPITAL_RAID_SEASONS = 'CapitalRaidSeasons',
   LAYOUTS = 'Layouts',

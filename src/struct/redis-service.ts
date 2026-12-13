@@ -4,6 +4,8 @@ import { createClient } from 'redis';
 import { mapToPlayerInterface } from '../helper/cache-mapper.helper.js';
 import { Client } from './client.js';
 
+// The worker sets a cached player's `ex` to its fetch time plus 6 h (PLAYER_CACHE_TTL_MS).
+const PLAYER_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const RECENT_SEARCH_LIMIT = 25;
 const RECENT_SEARCH_TTL = 60 * 60 * 24 * 7; // 7 days
 
@@ -114,6 +116,23 @@ export class RedisService {
       .flat()
       .map((value) => (value ? this.mapToStructure(value) : null))
       .filter((value): value is APIPlayer => Boolean(value));
+  }
+
+  /** The worker's Clan Games start per player, from cached copies it fetched since `since`. */
+  public async getClanGamesStarts(playerTags: string[], since: Date) {
+    const raw = await this.mGet(playerTags.map((tag) => `PLAYER:${tag}`));
+    const starts = new Map<string, number>();
+    for (const value of raw.flat()) {
+      if (!value) continue;
+      const player = JSON.parse(value) as {
+        tag: string;
+        initialClanGamesPoints: number;
+        ex: number;
+      };
+      if (player.ex - PLAYER_CACHE_TTL_MS < since.getTime()) continue;
+      starts.set(player.tag, player.initialClanGamesPoints);
+    }
+    return starts;
   }
 
   public async getPlayer(playerTag: string) {

@@ -1,6 +1,3 @@
-import { Collections } from '@app/constants';
-import { ClanGamesEntity } from '@app/entities';
-import { APIClan } from 'clashofclans.js';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -10,14 +7,14 @@ import {
   MessageType,
   User
 } from 'discord.js';
-import { clanGamesEmbedMaker } from '../../helper/clan-games.helper.js';
+import {
+  clanGamesEmbedMaker,
+  getClanGamesLivePoints,
+  getClansClanGamesPoints
+} from '../../helper/clan-games.helper.js';
 import { Args, Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
-import {
-  clanGamesFinishedField,
-  clanGamesPointsIn,
-  clanGamesSortingAlgorithm
-} from '../../util/helper.js';
+import { clanGamesSortingAlgorithm } from '../../util/helper.js';
 
 export default class ClanGamesCommand extends Command {
   public constructor() {
@@ -73,8 +70,7 @@ export default class ClanGamesCommand extends Command {
       return { tag: player.tag, name: player.name, points: value };
     });
 
-    const queried = await this.query(clan.tag, clan, seasonId);
-    const members = this.filter(queried, memberList, seasonId, clan.tag);
+    const members = await this.getMembers(clan.tag, memberList, seasonId);
 
     const embed = clanGamesEmbedMaker(clan, {
       members,
@@ -126,65 +122,23 @@ export default class ClanGamesCommand extends Command {
     return now.toISOString().slice(0, 7);
   }
 
-  private query(clanTag: string, _clan: APIClan, seasonId: string) {
-    const cursor = this.client.db
-      .collection(Collections.CLAN_GAMES_POINTS)
-      .aggregate<ClanGamesEntity>([
-        {
-          $match: { __clans: clanTag, season: seasonId }
-        },
-        {
-          $limit: 60
-        }
-      ]);
+  /** Stored points, with live points for current members in the latest games. */
+  private async getMembers(clanTag: string, clanMembers: Member[], seasonId: string) {
+    const [stored, live] = await Promise.all([
+      getClansClanGamesPoints([clanTag], seasonId),
+      seasonId === this.latestSeason ? getClanGamesLivePoints(clanTag, seasonId, clanMembers) : []
+    ]);
+    const members = live.map(({ tag, name, points, maxedAt }) => ({
+      tag,
+      name,
+      points,
+      endedAt: maxedAt
+    }));
+    const left = stored
+      .filter((row) => !members.some((m) => m.tag === row.tag))
+      .map(({ tag, name, points, maxedAt }) => ({ tag, name, points, endedAt: maxedAt }));
 
-    return cursor.toArray();
-  }
-
-  private filter(
-    dbMembers: ClanGamesEntity[],
-    clanMembers: Member[],
-    seasonId: string,
-    clanTag: string
-  ) {
-    const finished = clanGamesFinishedField(seasonId);
-    const stored = (m: ClanGamesEntity) => ({
-      tag: m.tag,
-      name: m.name,
-      points: clanGamesPointsIn(m, clanTag),
-      endedAt: m[finished]
-    });
-
-    if (seasonId !== this.latestSeason) {
-      return dbMembers
-        .map(stored)
-        .sort((a, b) => b.points - a.points)
-        .sort((a, b) => {
-          if (a.endedAt && b.endedAt) {
-            return a.endedAt.getTime() - b.endedAt.getTime();
-          }
-          return 0;
-        });
-    }
-
-    // Live points add the pass not stored yet. A player counted in several clans takes the stored split.
-    const members = clanMembers.map((member) => {
-      const mem = dbMembers.find((m) => m.tag === member.tag);
-      if (!mem) return { name: member.name, tag: member.tag, points: 0, endedAt: null };
-      if (mem.__clans.length > 1) return stored(mem);
-      return {
-        name: member.name,
-        tag: member.tag,
-        points: member.points - mem.initial,
-        endedAt: mem[finished]
-      };
-    });
-
-    const missingMembers: Member[] = dbMembers
-      .filter((mem) => !members.find((m) => m.tag === mem.tag))
-      .map(stored);
-
-    return [...members, ...missingMembers]
+    return [...members, ...left]
       .sort((a, b) => b.points - a.points)
       .sort((a, b) =>
         clanGamesSortingAlgorithm(
