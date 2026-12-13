@@ -3,7 +3,7 @@ import { container } from 'tsyringe';
 import { api, encode } from '../api/axios.js';
 import { BattleLogDto, LegendDayDto } from '../api/generated.js';
 import { Client } from '../struct/client.js';
-import { LeaguePromotionsMap } from '../util/constants.js';
+import { LeaguePromotionsMap, UNRANKED_TIER_ID } from '../util/constants.js';
 import { Season, Util } from '../util/toolkit.js';
 
 export const getLegendTimestampAgainstDay = (day?: number) => {
@@ -69,16 +69,13 @@ export const getRankedBattleLog = async (
   return result.data.items.filter((b) => b.battleWeek === weekId && b.battleType === 'ranked');
 };
 
-/** A player's ranked group; `league` is the group's league when it differs from the player's current one. */
-export const getTournament = async (
-  player: APIPlayer,
-  lastTournament = false,
-  league: APIPlayer['leagueTier'] = player.leagueTier
-) => {
+/** A player's current or previous ranked group, in the league it was played in. */
+export const getTournament = async (player: APIPlayer, previous = false) => {
   const client = container.resolve(Client);
+  const seasonId = previous ? player.previousLeagueSeasonId : player.currentLeagueSeasonId;
   const { body, res } = await client.coc.getLeagueGroup(
-    lastTournament ? player.previousLeagueGroupTag : player.currentLeagueGroupTag,
-    lastTournament ? player.previousLeagueSeasonId : player.currentLeagueSeasonId,
+    previous ? player.previousLeagueGroupTag : player.currentLeagueGroupTag,
+    seasonId,
     { playerTag: player.tag }
   );
   if (!res.ok || !body?.members?.length) return null;
@@ -127,31 +124,61 @@ export const getTournament = async (
 
   const rank = rankIndex + 1;
   const topPercentage = Math.ceil((rank / total) * 100);
-
-  const leagueId = String(league?.id ?? 0);
-  const promotions = LeaguePromotionsMap[leagueId as keyof typeof LeaguePromotionsMap];
-  const demotionZone = promotions ? Math.ceil(total * (promotions.demotion / 100)) : 0;
-  const isInDemotionZone = demotionZone > 0 && rank > total - demotionZone;
-
-  const promotionZone = promotions ? Math.ceil(total * (promotions.promotion / 100)) : 0;
-  const isInPromotionZone = promotionZone > 0 && rank <= promotionZone;
+  // The season id is the week's start in seconds.
+  const weekStart = new Date(seasonId * 1000);
+  const league = previous
+    ? await pastGroupLeague(player, weekStart, rank, total)
+    : player.leagueTier;
 
   return {
     rank,
     total,
     topPercentage,
-    demotionZone,
-    isInDemotionZone,
-    promotionZone,
-    isInPromotionZone,
+    ...leagueZones(league?.id ?? UNRANKED_TIER_ID, rank, total),
     battles: [...attacks, ...defenses],
     league,
+    weekStart,
     member: body.members[rankIndex],
     members: body.members.map((m) => ({ name: m.playerName, trophies: m.leagueTrophies }))
   };
 };
 
 export type Tournament = NonNullable<Awaited<ReturnType<typeof getTournament>>>;
+
+const leagueZones = (leagueId: number, rank: number, total: number) => {
+  const promotions = LeaguePromotionsMap[String(leagueId) as keyof typeof LeaguePromotionsMap];
+  const demotionZone = promotions ? Math.ceil(total * (promotions.demotion / 100)) : 0;
+  const promotionZone = promotions ? Math.ceil(total * (promotions.promotion / 100)) : 0;
+  return {
+    demotionZone,
+    isInDemotionZone: demotionZone > 0 && rank > total - demotionZone,
+    promotionZone,
+    isInPromotionZone: promotionZone > 0 && rank <= promotionZone
+  };
+};
+
+/**
+ * The battle log names the league while it still holds that week. It keeps only recent battles, so
+ * otherwise the league is the one the player's rank in the group moved them out of.
+ */
+const pastGroupLeague = async (player: APIPlayer, weekStart: Date, rank: number, total: number) => {
+  const [battle] = await getRankedBattleLog(player.tag, Util.getTournamentWindow(weekStart).id);
+  const leagueId =
+    battle?.leagueId ?? movedFromLeagueId(player.leagueTier?.id ?? UNRANKED_TIER_ID, rank, total);
+  if (leagueId === player.leagueTier?.id) return player.leagueTier;
+
+  const tier = await container
+    .resolve(Client)
+    .coc.getLeagueTier(leagueId)
+    .catch(() => null);
+  return tier?.res.ok ? tier.body : player.leagueTier;
+};
+
+const movedFromLeagueId = (leagueId: number, rank: number, total: number) => {
+  if (leagueZones(leagueId + 1, rank, total).isInDemotionZone) return leagueId + 1;
+  if (leagueZones(leagueId - 1, rank, total).isInPromotionZone) return leagueId - 1;
+  return leagueId;
+};
 
 /** Empty when the API can't say, so a clan that fails doesn't hide the others. */
 export const getClanDailyLegendBattles = async (clanTag: string, battleDate: string) => {

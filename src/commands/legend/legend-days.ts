@@ -31,7 +31,6 @@ import {
   getLegendDays,
   summarizeLegendSeasons,
   getLegendTimestampAgainstDay,
-  getRankedBattleLog,
   getTournament,
   Tournament
 } from '../../helper/legends.helper.js';
@@ -529,12 +528,12 @@ export default class LegendDaysCommand extends Command {
     player: APIPlayer
   ) {
     const week = await this.shownTournament(player);
-    if (!week) return null;
-    const { tournament, weekStart, isLastWeek } = week;
-    const { battles } = tournament;
+    if (!week) return false;
+    const { tournament, isCurrent } = week;
+    const { battles, weekStart } = tournament;
 
     const leagueId = tournament.league?.id ?? UNRANKED_TIER_ID;
-    if (!battles.length || leagueId === UNRANKED_TIER_ID) return null;
+    if (!battles.length || leagueId === UNRANKED_TIER_ID) return false;
 
     const attacks = battles.filter((b) => b.isAttack);
     const defenses = battles.filter((b) => !b.isAttack);
@@ -547,6 +546,8 @@ export default class LegendDaysCommand extends Command {
     const avgDefenseDestruction = avgStat(defenses, 'destruction');
     const trophiesFromAttacks = attacks.reduce((acc, b) => acc + b.trophyChange, 0);
     const trophiesFromDefenses = defenses.reduce((acc, b) => acc + b.trophyChange, 0);
+    const isLastWeek =
+      weekStart.getTime() === Util.getTournamentWindow().startTime.getTime() - WEEK_MS;
 
     const embed = new EmbedBuilder()
       .setColor(this.client.embed(interaction))
@@ -571,9 +572,9 @@ export default class LegendDaysCommand extends Command {
           : `- **Safe Zone** (rank ${tournament.promotionZone + 1}-${tournament.total - tournament.demotionZone})`;
 
       embed.addFields({
-        name: `${isLastWeek ? 'Last Week' : 'Overview'} (${moment(startTime).format('D MMM')} - ${moment(endTime).format('D MMM')})`,
+        name: `${isCurrent ? 'Overview' : isLastWeek ? 'Last Week' : 'Week'} (${moment(startTime).format('D MMM')} - ${moment(endTime).format('D MMM')})`,
         value: [
-          `- ${tournament.member.leagueTrophies} trophies gained`,
+          `- ${trophiesFromAttacks + trophiesFromDefenses} trophies gained`,
           `- ${attacks.length}/${BattlesPerWeek[leagueId]} attacks`,
           `- ${defenses.length}/${BattlesPerWeek[leagueId]} defenses`,
           `- +${trophiesFromAttacks} from attacks (Avg: ${avgOffenseStars} | ${avgOffenseDestruction}%)`,
@@ -647,84 +648,43 @@ export default class LegendDaysCommand extends Command {
 
     await interaction.editReply({ embeds: [embed], components: [row], content: null, files: [] });
 
-    const card = await this.rankedCard(player, tournament, weekStart, isLastWeek);
-    if (!card) return;
+    const card = await this.rankedCard(player, tournament, isCurrent);
+    if (!card) return true;
     embed.setImage(card.attachmentKey);
-    return interaction.editReply({
+    await interaction.editReply({
       embeds: [embed],
       components: [row],
       files: [new AttachmentBuilder(card.file, { name: card.name })]
     });
+    return true;
   }
 
   /**
-   * This week's group once it has battles; otherwise (the Monday reset, or before the first battle)
-   * last week's, in the league the player was in then.
+   * This week's group once it has battles; otherwise (the Monday reset, before the first battle, or a
+   * skipped week) the player's previous group, which can be older than last week.
    */
   private async shownTournament(player: APIPlayer) {
-    const thisWeekStart = Util.getTournamentWindow().startTime;
     const current = player.currentLeagueGroupTag
       ? await getTournament(player).catch(() => null)
       : null;
-    if (current?.battles.length)
-      return { tournament: current, weekStart: thisWeekStart, isLastWeek: false };
+    if (current?.battles.length) return { tournament: current, isCurrent: true };
     if (!player.previousLeagueGroupTag) return null;
 
-    const { result } = await this.getLastTournament(player.tag);
-    const league =
-      result && result.leagueId !== player.leagueTier?.id
-        ? await this.client.coc
-            .getLeagueTier(result.leagueId)
-            .then(({ body, res }) => (res.ok ? body : player.leagueTier))
-            .catch(() => player.leagueTier)
-        : player.leagueTier;
-    const last = await getTournament(player, true, league).catch(() => null);
-    if (!last) return null;
-    return {
-      tournament: last,
-      weekStart: new Date(thisWeekStart.getTime() - WEEK_MS),
-      isLastWeek: true
-    };
+    const previous = await getTournament(player, true).catch(() => null);
+    return previous && { tournament: previous, isCurrent: false };
   }
 
-  private async rankedCard(
-    player: APIPlayer,
-    tournament: Tournament,
-    weekStart: Date,
-    isLastWeek: boolean
-  ) {
-    // Last week's own previous group isn't in the API, so it has no comparison line.
+  private async rankedCard(player: APIPlayer, tournament: Tournament, isCurrent: boolean) {
+    // A past group's own previous group isn't in the API, so it has no comparison line.
     const [lastTournament, armies] = await Promise.all([
-      isLastWeek ? null : getTournament(player, true).catch(() => null),
-      getRankedArmies(player.tag, weekStart.toISOString().slice(0, 10))
+      isCurrent ? getTournament(player, true).catch(() => null) : null,
+      getRankedArmies(player.tag, tournament.weekStart.toISOString().slice(0, 10))
     ]);
     return createRankedGraph({
       player,
       tournament,
       lastTournament,
-      weekStart,
       mostUsed: armies?.army ? armies : undefined
     }).catch(() => null);
-  }
-
-  private async getLastTournament(playerTag: string) {
-    const lastWeek = moment(Util.getTournamentWindow().startTime)
-      .subtract(7, 'days')
-      .format('YYYY-MM-DD');
-    const { id, startTime, endTime } = Util.getTournamentWindowById(lastWeek);
-
-    const battles = await getRankedBattleLog(playerTag, id);
-    if (!battles.length) return { result: null, startTime, endTime, id };
-
-    const attacks = battles.filter((b) => b.isAttack).length;
-    const defenses = battles.filter((b) => !b.isAttack).length;
-    const lastBattle = battles.at(0)!;
-
-    return {
-      result: { trophies: lastBattle.trophies, attacks, defenses, leagueId: lastBattle.leagueId },
-      startTime,
-      endTime,
-      id
-    };
   }
 }
