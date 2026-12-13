@@ -128,22 +128,11 @@ export const getTournament = async (
   const rank = rankIndex + 1;
   const topPercentage = Math.ceil((rank / total) * 100);
 
-  const leagueId = String(league?.id ?? 0);
-  const promotions = LeaguePromotionsMap[leagueId as keyof typeof LeaguePromotionsMap];
-  const demotionZone = promotions ? Math.ceil(total * (promotions.demotion / 100)) : 0;
-  const isInDemotionZone = demotionZone > 0 && rank > total - demotionZone;
-
-  const promotionZone = promotions ? Math.ceil(total * (promotions.promotion / 100)) : 0;
-  const isInPromotionZone = promotionZone > 0 && rank <= promotionZone;
-
   return {
     rank,
     total,
     topPercentage,
-    demotionZone,
-    isInDemotionZone,
-    promotionZone,
-    isInPromotionZone,
+    ...leagueZones(league?.id ?? 0, rank, total),
     battles: [...attacks, ...defenses],
     league,
     member: body.members[rankIndex],
@@ -152,6 +141,25 @@ export const getTournament = async (
 };
 
 export type Tournament = NonNullable<Awaited<ReturnType<typeof getTournament>>>;
+
+export const leagueZones = (leagueId: number, rank: number, total: number) => {
+  const promotions = LeaguePromotionsMap[String(leagueId) as keyof typeof LeaguePromotionsMap];
+  const demotionZone = promotions ? Math.ceil(total * (promotions.demotion / 100)) : 0;
+  const promotionZone = promotions ? Math.ceil(total * (promotions.promotion / 100)) : 0;
+  return {
+    demotionZone,
+    isInDemotionZone: demotionZone > 0 && rank > total - demotionZone,
+    promotionZone,
+    isInPromotionZone: promotionZone > 0 && rank <= promotionZone
+  };
+};
+
+/** The league a past group was in: the one the player's rank there moved them out of, or the current one. */
+export const pastGroupLeagueId = (currentLeagueId: number, rank: number, total: number) => {
+  if (leagueZones(currentLeagueId + 1, rank, total).isInDemotionZone) return currentLeagueId + 1;
+  if (leagueZones(currentLeagueId - 1, rank, total).isInPromotionZone) return currentLeagueId - 1;
+  return currentLeagueId;
+};
 
 /** Empty when the API can't say, so a clan that fails doesn't hide the others. */
 export const getClanDailyLegendBattles = async (clanTag: string, battleDate: string) => {
