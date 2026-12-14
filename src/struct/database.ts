@@ -9,7 +9,6 @@ import {
   ClanWarRemindersEntity,
   FlagAlertLogsEntity,
   GoogleSheetsEntity,
-  LegendAttacksEntity,
   PlayerLinksEntity,
   PlayerRanksEntity,
   PlayerSeasonsEntity,
@@ -36,7 +35,6 @@ interface CollectionsMap {
   [Collections.CLAN_RANKS]: ClanRanksEntity;
   [Collections.PLAYER_RANKS]: PlayerRanksEntity;
   [Collections.CAPITAL_RANKS]: CapitalRanksEntity;
-  [Collections.LEGEND_ATTACKS]: LegendAttacksEntity;
   [Collections.USERS]: UsersEntity;
   [Collections.SETTINGS]: SettingsEntity;
   [Collections.AUTO_BOARDS]: AutoBoardLogsEntity;
