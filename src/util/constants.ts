@@ -96,8 +96,6 @@ export const enum Collections {
 
   AUTO_BOARDS = 'AutoBoardLogs',
 
-  LEGEND_ATTACKS = 'LegendAttacks',
-
   FLAGS = 'Flags',
 
   PLAYER_LINKS = 'PlayerLinks',
