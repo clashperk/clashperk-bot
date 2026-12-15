@@ -1,4 +1,4 @@
-import { getInviteLink } from '@app/constants';
+import { BUY_ME_A_COFFEE_LINK, getInviteLink, PATREON_LINK } from '@app/constants';
 import { PatreonMembersEntity } from '@app/entities';
 import {
   ButtonBuilder,
@@ -112,8 +112,7 @@ export default class SetupCustomBotCommand extends Command {
     const fallbackMessage = (action: ButtonInteraction<'cached'>) => {
       return action.reply({
         flags: MessageFlags.Ephemeral,
-        content:
-          'You need an active [Gold tier Patreon subscription](<https://www.patreon.com/clashperk>) or a [Lifetime subscription](<https://www.paypal.com/ncp/payment/9MUE99PA4JYN2>) to use this feature.'
+        content: `You need an active [Gold tier Patreon subscription](<${PATREON_LINK}>) or a [Lifetime subscription](<${BUY_ME_A_COFFEE_LINK}>) to use this feature.`
       });
     };
 

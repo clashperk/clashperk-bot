@@ -49,6 +49,8 @@ export const RTL_LANGUAGE_SAMPLE = 'مرحبا بالعالم';
 
 export const PATREON_LINK = 'https://www.patreon.com/clashperk';
 
+export const BUY_ME_A_COFFEE_LINK = 'https://buymeacoffee.com/clashperk';
+
 export const SUPPORT_SERVER_LINK = 'https://discord.gg/ppuppun';
 
 export const X_LINK = 'https://x.com/clashperk';
