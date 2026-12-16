@@ -1,15 +1,16 @@
 import { Collections, DiscordErrorCodes, Settings } from '@app/constants';
 import { FlagsEntity } from '@app/entities';
 import { captureException } from '@sentry/node';
-import { EmbedBuilder, WebhookClient, time } from 'discord.js';
+import { ContainerBuilder, MessageFlags, WebhookClient, escapeMarkdown, time } from 'discord.js';
 import pluralize from 'pluralize';
-import { FLAG_TRIGGER_LABELS } from '../helper/flags.helper.js';
+import { flagSourceDetail, flagSourceHeading } from '../helper/flags.helper.js';
 import { cluster, sift, unique } from 'radash';
 import type { Enqueuer } from './enqueuer.js';
 
 // Flags written together (one command, one rule run) arrive a few ms apart, so wait for the whole batch.
 const WAIT_MS = 5_000;
-const FLAGS_PER_MESSAGE = 25;
+// Components V2 allow about 4,000 characters of text in a message, and a player line runs up to ~140.
+const FLAGS_PER_MESSAGE = 20;
 
 interface LogConfig {
   channelId: string;
@@ -73,9 +74,11 @@ export class NewFlagsLog {
     for (const batch of cluster(flags, FLAGS_PER_MESSAGE)) {
       const mentioned = unique(sift(batch.map((flag) => userIds.get(flag.tag))));
       try {
+        // Mentions inside a Components V2 message ping the players, so no separate content line.
         await webhook.send({
-          content: mentioned.map((id) => `<@${id}>`).join(' ') || undefined,
-          embeds: [this.embed(batch, userIds)],
+          flags: MessageFlags.IsComponentsV2,
+          withComponents: true,
+          components: [this.message(batch, userIds)],
           allowedMentions: { users: mentioned },
           threadId: channel.isThread() ? channel.id : undefined
         });
@@ -107,35 +110,36 @@ export class NewFlagsLog {
     return new WebhookClient(saved);
   }
 
-  private embed(flags: FlagsEntity[], userIds: Map<string, string>) {
+  private message(flags: FlagsEntity[], userIds: Map<string, string>) {
     const [first] = flags;
     const kind = first.flagType === 'ban' ? 'ban' : 'strike';
-    const title = first.source
-      ? `${FLAG_TRIGGER_LABELS[first.source.trigger]}${first.source.eventName ? ` against ${first.source.eventName}` : ''}`
+    const heading = first.source
+      ? flagSourceHeading(first.source)
       : `${flags.length} new ${pluralize(kind, flags.length)}`;
 
     const players = flags.map((flag) => {
       const userId = userIds.get(flag.tag);
-      const points = kind === 'strike' && flag.flagImpact > 1 ? ` · ${flag.flagImpact} points` : '';
-      return `‎[${flag.name} (${flag.tag})](http://cprk.us/p/${flag.tag.replace('#', '')})${userId ? ` <@${userId}>` : ''}${points}`;
+      const parts = [
+        `\u200e[${escapeMarkdown(flag.name)} (${flag.tag})](http://cprk.us/p/${flag.tag.replace('#', '')})${userId ? ` <@${userId}>` : ''}`
+      ];
+      if (flag.source) parts.push(flagSourceDetail(flag.source));
+      if (kind === 'strike' && flag.flagImpact > 1)
+        parts.push(`counts as ${flag.flagImpact} strikes`);
+      return parts.join(' · ');
     });
 
-    return new EmbedBuilder()
-      .setColor(0xeb3508)
-      .setTitle(title)
-      .setDescription(
-        [
-          ...players,
-          '',
-          '**Reason**',
-          first.reason,
-          ...(first.expiresAt ? ['', `Expires ${time(first.expiresAt, 'R')}`] : [])
-        ].join('\n')
-      )
-      .setFooter({
-        text: first.source
-          ? `Auto ${pluralize(kind, flags.length)}`
-          : `Added by ${first.displayName || first.username}`
-      });
+    const details = [`**Reason**`, first.reason];
+    if (first.expiresAt) details.push('', `Expires ${time(first.expiresAt, 'R')}`);
+    const footer = first.source
+      ? `Auto ${pluralize(kind, flags.length)}`
+      : `Added by ${first.displayName || first.username}`;
+
+    return new ContainerBuilder()
+      .setAccentColor(0xeb3508)
+      .addTextDisplayComponents((text) => text.setContent(`### ${heading}`))
+      .addTextDisplayComponents((text) => text.setContent(players.join('\n')))
+      .addSeparatorComponents((separator) => separator)
+      .addTextDisplayComponents((text) => text.setContent(details.join('\n')))
+      .addTextDisplayComponents((text) => text.setContent(`-# ${footer}`));
   }
 }
