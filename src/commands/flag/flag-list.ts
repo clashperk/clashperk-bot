@@ -10,10 +10,10 @@ import {
   escapeMarkdown,
   time
 } from 'discord.js';
-import { ObjectId } from 'mongodb';
+import { ObjectId, WithId } from 'mongodb';
 import { cluster } from 'radash';
 import { Args, Command } from '../../lib/handlers.js';
-import { FlagSource, flagSourceText } from '../../helper/flags.helper.js';
+import { FlagSource, flagPoints, flagSourceText } from '../../helper/flags.helper.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { dashboardButton, hexToNanoId } from '../../util/helper.js';
 
@@ -76,7 +76,7 @@ export default class FlagListCommand extends Command {
   ) {
     const result = await this.client.db
       .collection<FlagsEntity>(Collections.FLAGS)
-      .aggregate<FlagsEntity>([
+      .aggregate<WithId<FlagsEntity>>([
         {
           $match: {
             guild: interaction.guild.id,
@@ -107,6 +107,7 @@ export default class FlagListCommand extends Command {
               : '\u200b',
           value: [
             `\u200e[${escapeMarkdown(flag.name)} (${flag.tag})](http://cprk.us/p/${flag.tag.replace('#', '')})`,
+            `\`${hexToNanoId(flag._id)}\` · ${flagPoints(flag.flagImpact)}`,
             `Created ${time(flag.createdAt, 'R')}, ${flag.source ? flagSourceText(flag.source) : `by ${flag.username}`}`,
             flag.expiresAt ? `Expires on ${time(flag.expiresAt, 'd')}\n${reason}` : `${reason}`
           ].join('\n')
@@ -137,6 +138,7 @@ export default class FlagListCommand extends Command {
           userId: string;
           createdAt: Date;
           _id: ObjectId;
+          flagImpact: number;
           source?: FlagSource;
         }[];
       }>([
@@ -160,6 +162,7 @@ export default class FlagListCommand extends Command {
                 userId: '$user',
                 flagType: '$flagType',
                 createdAt: '$createdAt',
+                flagImpact: '$flagImpact',
                 source: '$source'
               }
             },
@@ -194,16 +197,14 @@ export default class FlagListCommand extends Command {
               : '\u200b',
           value: [
             `\u200e[${escapeMarkdown(flag.name)} (${flag.tag})](http://cprk.us/p/${flag.tag.replace('#', '')})`,
-            `**Total ${flag.count} flag${flag.count === 1 ? '' : 's'}, ${flag.flagImpact} ${args.flag_type}${
-              flag.flagImpact === 1 ? '' : 's'
-            }**`,
+            `**Total ${flag.count} flag${flag.count === 1 ? '' : 's'}, ${flagPoints(flag.flagImpact)}**`,
             `**Last ${5} Flags (${flag.count})**`,
             flag.flags
               .slice(0, 5)
-              .map(({ createdAt, reason, _id, source }) => {
+              .map(({ createdAt, reason, _id, flagImpact, source }) => {
                 const _reason = reason.slice(0, 100);
                 const auto = source ? ` (${flagSourceText(source)})` : '';
-                return `${time(createdAt, 'd')} - \`${hexToNanoId(_id)}\` - ${_reason}${auto}`;
+                return `${time(createdAt, 'd')} - \`${hexToNanoId(_id)}\` - ${flagPoints(flagImpact)} - ${_reason}${auto}`;
               })
               .join('\n')
           ].join('\n')
@@ -237,6 +238,7 @@ export default class FlagListCommand extends Command {
           userId: string;
           createdAt: Date;
           _id: ObjectId;
+          flagImpact: number;
           source?: FlagSource;
         }[];
       }>([
@@ -260,6 +262,7 @@ export default class FlagListCommand extends Command {
                 userId: '$user',
                 flagType: '$flagType',
                 createdAt: '$createdAt',
+                flagImpact: '$flagImpact',
                 source: '$source'
               }
             },
@@ -289,14 +292,14 @@ export default class FlagListCommand extends Command {
           `**Flags (Total ${flag.count})**`,
           flag.flags
             .map(
-              ({ createdAt, reason, _id, source }) =>
-                `${time(createdAt, 'd')} - \`${_id.toHexString().slice(-5).toUpperCase()}\` \n${reason}${source ? `\n${flagSourceText(source)}` : ''}`
+              ({ createdAt, reason, _id, flagImpact, source }) =>
+                `${time(createdAt, 'd')} - \`${hexToNanoId(_id)}\` - ${flagPoints(flagImpact)}\n${reason}${source ? `\n${flagSourceText(source)}` : ''}`
             )
             .join('\n\n')
         ].join('\n')
       )
       .setFooter({
-        text: `Total ${flag.flagImpact} ${args.flag_type}${flag.flagImpact === 1 ? '' : 's'}`
+        text: `Total ${flagPoints(flag.flagImpact)}`
       });
 
     return interaction.editReply({ embeds: [embed] });

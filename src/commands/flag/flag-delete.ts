@@ -1,7 +1,8 @@
 import { Collections, Settings } from '@app/constants';
 import { FlagsEntity } from '@app/entities';
 import { AutocompleteInteraction, CommandInteraction } from 'discord.js';
-import { Filter, ObjectId } from 'mongodb';
+import { Filter } from 'mongodb';
+import { findFlagByRef } from '../../helper/flags.helper.js';
 import { Command } from '../../lib/handlers.js';
 import { hexToNanoId } from '../../util/helper.js';
 
@@ -86,15 +87,15 @@ export default class FlagDeleteCommand extends Command {
       );
     }
 
+    let refId: string | null = null;
     if (args.flag_ref && args.flag_ref !== '*') {
-      const flagIds = flags.map((flag) => flag._id.toHexString());
-      if (!flagIds.includes(args.flag_ref)) {
+      const flag = findFlagByRef(flags, args.flag_ref);
+      if (!flag) {
         return interaction.editReply('Invalid flag reference was provided.');
       }
-      filter._id = new ObjectId(args.flag_ref);
+      filter._id = flag._id;
+      refId = hexToNanoId(flag._id);
     }
-
-    const refId = filter._id ? filter._id.toHexString?.().toUpperCase().slice(-5) : null;
 
     await collection.deleteMany(filter);
 
