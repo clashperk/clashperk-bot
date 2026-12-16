@@ -1625,10 +1625,10 @@ export const command = {
     }
   },
   bot_personalizer: {
-    description: 'Build your own Discord bot!',
+    description: "Change ClashPerk's avatar and nickname in your server.",
     options: {
       opt_out: {
-        description: 'Opt-out from the custom bot and delete related services.'
+        description: 'Remove the custom avatar and nickname, or delete your custom bot.'
       }
     }
   }
