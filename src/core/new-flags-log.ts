@@ -15,6 +15,7 @@ const FLAGS_PER_MESSAGE = 20;
 interface LogConfig {
   channelId: string;
   webhook: { id: string; token: string } | null;
+  strikePing?: { roleId: string; points: number } | null;
 }
 
 /** Flags from the same rule and event, or from one person's batch, post as one message. */
@@ -70,16 +71,20 @@ export class NewFlagsLog {
       .find({ tag: { $in: flags.map((flag) => flag.tag) } }, { projection: { tag: 1, userId: 1 } })
       .toArray();
     const userIds = new Map(links.map((link) => [link.tag, link.userId]));
+    const reached = config.strikePing
+      ? await this.reachedStrikePoints(guildId, flags, config.strikePing.points)
+      : new Map<string, number>();
 
     for (const batch of cluster(flags, FLAGS_PER_MESSAGE)) {
       const mentioned = unique(sift(batch.map((flag) => userIds.get(flag.tag))));
+      const ping = config.strikePing && this.strikePingText(batch, reached, config.strikePing);
       try {
         // Mentions inside a Components V2 message ping the players, so no separate content line.
         await webhook.send({
           flags: MessageFlags.IsComponentsV2,
           withComponents: true,
-          components: [this.message(batch, userIds)],
-          allowedMentions: { users: mentioned },
+          components: [this.message(batch, userIds, ping || null)],
+          allowedMentions: { users: mentioned, roles: ping ? [config.strikePing!.roleId] : [] },
           threadId: channel.isThread() ? channel.id : undefined
         });
       } catch (error) {
@@ -92,6 +97,60 @@ export class NewFlagsLog {
         throw error;
       }
     }
+  }
+
+  /**
+   * Players whose active strike points reached `points` with these flags, and their new total.
+   * Comparing before and after the batch pings each crossing once, not on every later strike.
+   */
+  private async reachedStrikePoints(guildId: string, flags: FlagsEntity[], points: number) {
+    const added = new Map<string, number>();
+    for (const flag of flags) {
+      if (flag.flagType !== 'strike') continue;
+      added.set(flag.tag, (added.get(flag.tag) ?? 0) + (flag.flagImpact ?? 1));
+    }
+    if (!added.size) return new Map<string, number>();
+
+    const totals = await this.client.db
+      .collection<FlagsEntity>(Collections.FLAGS)
+      .aggregate<{ _id: string; total: number }>([
+        {
+          $match: {
+            guild: guildId,
+            flagType: 'strike',
+            tag: { $in: [...added.keys()] },
+            $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }]
+          }
+        },
+        { $group: { _id: '$tag', total: { $sum: { $ifNull: ['$flagImpact', 1] } } } }
+      ])
+      .toArray();
+
+    return new Map(
+      totals
+        .filter(({ _id, total }) => total >= points && total - added.get(_id)! < points)
+        .map(({ _id, total }) => [_id, total])
+    );
+  }
+
+  /** The role ping for players in this message who reached the points, or null for none. */
+  private strikePingText(
+    flags: FlagsEntity[],
+    reached: Map<string, number>,
+    strikePing: { roleId: string; points: number }
+  ) {
+    const players = unique(
+      flags.filter((flag) => reached.has(flag.tag)),
+      (flag) => flag.tag
+    );
+    if (!players.length) return null;
+
+    const heading = `**Reached ${pluralize('strike point', strikePing.points, true)}** <@&${strikePing.roleId}>`;
+    const lines = players.map(
+      (flag) =>
+        `\u200e**${escapeMarkdown(flag.name)}** (${flag.tag}) · ${pluralize('point', reached.get(flag.tag), true)}`
+    );
+    return [heading, ...lines].join('\n');
   }
 
   /** The saved webhook, or one made now: the dashboard can save the log before the channel has one. */
@@ -110,7 +169,7 @@ export class NewFlagsLog {
     return new WebhookClient(saved);
   }
 
-  private message(flags: FlagsEntity[], userIds: Map<string, string>) {
+  private message(flags: FlagsEntity[], userIds: Map<string, string>, ping: string | null) {
     const [first] = flags;
     const kind = first.flagType === 'ban' ? 'ban' : 'strike';
     const heading = first.source
@@ -134,10 +193,16 @@ export class NewFlagsLog {
       ? `Auto ${pluralize(kind, flags.length)}`
       : `Added by ${first.displayName || first.username}`;
 
-    return new ContainerBuilder()
+    const container = new ContainerBuilder()
       .setAccentColor(0xeb3508)
       .addTextDisplayComponents((text) => text.setContent(`### ${heading}`))
-      .addTextDisplayComponents((text) => text.setContent(players.join('\n')))
+      .addTextDisplayComponents((text) => text.setContent(players.join('\n')));
+    if (ping) {
+      container
+        .addSeparatorComponents((separator) => separator)
+        .addTextDisplayComponents((text) => text.setContent(ping));
+    }
+    return container
       .addSeparatorComponents((separator) => separator)
       .addTextDisplayComponents((text) => text.setContent(details.join('\n')))
       .addTextDisplayComponents((text) => text.setContent(`-# ${footer}`));
