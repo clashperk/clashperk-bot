@@ -50,17 +50,37 @@ export const guildLimits: Record<string, number> = {
 /** The `status` of a subscription granted from the admin panel for a payment made elsewhere. */
 export const MANUAL_STATUS = 'manual';
 
+/** Gold members who subscribed from this date get Quick Customize only, not a custom bot. */
+const CUSTOM_BOT_GOLD_CUTOFF = new Date('2026-12-01T00:00:00Z');
+
 const customBotTiers: string[] = [
   CustomTiers.LIFETIME_CUSTOM_BOT,
   CustomTiers.SPONSORED_CUSTOM_BOT,
   CustomScopes.CUSTOM_BOT
 ];
 
+const quickCustomizeTiers: string[] = [...customBotTiers, CustomTiers.LIFETIME];
+
+type PatronPlan = Pick<PatreonMembersEntity, 'rewardId' | 'note' | 'createdAt'>;
+
+const isGold = (patron: PatronPlan) =>
+  [rewards.gold, rewards.gold_deprecated].includes(patron.rewardId);
+
+// Old records may have no `createdAt`. They subscribed before the cutoff.
+const subscribedBeforeCutoff = (patron: PatronPlan) =>
+  !patron.createdAt || patron.createdAt < CUSTOM_BOT_GOLD_CUTOFF;
+
 // Patreon members carry a special tier in `note`. Manual grants keep it in `rewardId`.
-export const hasCustomBotAccess = (patron: Pick<PatreonMembersEntity, 'rewardId' | 'note'>) =>
-  [rewards.gold, rewards.gold_deprecated].includes(patron.rewardId) ||
-  customBotTiers.includes(patron.note) ||
-  customBotTiers.includes(patron.rewardId);
+const hasTier = (patron: PatronPlan, tiers: string[]) =>
+  tiers.includes(patron.note) || tiers.includes(patron.rewardId);
+
+/** Can deploy their own bot with a token. */
+export const hasCustomBotAccess = (patron: PatronPlan) =>
+  (isGold(patron) && subscribedBeforeCutoff(patron)) || hasTier(patron, customBotTiers);
+
+/** Can change ClashPerk's avatar and nickname in their servers. */
+export const hasQuickCustomizeAccess = (patron: PatronPlan) =>
+  isGold(patron) || hasTier(patron, quickCustomizeTiers);
 
 /** The special tier `/config` shows. A manual grant's note is its payment, so its tier is its plan. */
 const tierOf = (patron: PatreonMembersEntity) => {
@@ -253,9 +273,7 @@ export class Subscribers {
         for (const guild of (patron.guilds ?? []).slice(guildLimits[rewardId]))
           await this.deleteGuild(guild.id, patron.id);
 
-        if (!hasCustomBotAccess({ rewardId, note: patron.note })) {
-          await this.suspendCustomBot(patron);
-        }
+        await this.revokeCustomization({ ...patron, rewardId });
 
         this.client.logger.info(
           `Subscription Updated ${patron.username} (${patron.userId}/${patron.id})`,
@@ -366,9 +384,7 @@ export class Subscribers {
     if (created || changed.some((field) => field.startsWith('guilds'))) {
       for (const guild of grant.guilds ?? []) await this.restoreGuild(guild.id);
     }
-    if (changed.includes('rewardId') && !hasCustomBotAccess(grant)) {
-      await this.suspendCustomBot(grant);
-    }
+    if (changed.includes('rewardId')) await this.revokeCustomization(grant);
 
     const audited = ['rewardId', 'expiresAt', 'lifetimeSupport', 'note'];
     if (created || changed.some((field) => audited.includes(field))) {
@@ -405,10 +421,23 @@ export class Subscribers {
   }
 
   private async suspendCustomBot(patron: PatreonMembersEntity) {
+    await this.suspendCustomBotService(patron);
+    await this.unsetBotProfiles(patron);
+  }
+
+  /** After a plan change, takes away the customization the new plan doesn't include. */
+  private async revokeCustomization(patron: PatreonMembersEntity) {
+    if (!hasCustomBotAccess(patron)) await this.suspendCustomBotService(patron);
+    if (!hasQuickCustomizeAccess(patron)) await this.unsetBotProfiles(patron);
+  }
+
+  private async suspendCustomBotService(patron: PatreonMembersEntity) {
     if (patron.applicationId) {
       await this.client.customBotManager.suspendService(patron.applicationId);
     }
+  }
 
+  private async unsetBotProfiles(patron: PatreonMembersEntity) {
     for (const [guildId, profile] of Object.entries(patron.customBots ?? {})) {
       if (profile.active) {
         const guild = this.client.guilds.cache.get(guildId);
