@@ -5,6 +5,7 @@ import { Filter } from 'mongodb';
 import { nanoid } from 'nanoid';
 import { sift, unique } from 'radash';
 import { COUNTRIES } from '../util/countries.js';
+import { hexToNanoId } from '../util/helper.js';
 import { Util } from '../util/toolkit.js';
 import { Client } from './client.js';
 
@@ -104,6 +105,38 @@ export class Autocomplete {
     return interaction.respond([{ name: query, value: query }]);
   }
 
+  /** The player's active flags, valued by full id. `all` adds the delete-everything choice. */
+  public async flagRefAutocomplete(
+    interaction: AutocompleteInteraction<'cached'>,
+    args: { player?: string; flag_ref?: string; flag_type?: 'ban' | 'strike' },
+    options: { all?: boolean } = {}
+  ) {
+    if (!args.player) return interaction.respond([{ name: 'Select a player first!', value: '0' }]);
+
+    const flags = await this.client.db
+      .collection<FlagsEntity>(Collections.FLAGS)
+      .find({
+        guild: interaction.guild.id,
+        tag: this.client.coc.fixTag(args.player),
+        flagType: args.flag_type ?? undefined,
+        $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }]
+      })
+      .sort({ _id: -1 })
+      .toArray();
+
+    const query = args.flag_ref?.toUpperCase();
+    const choices = flags
+      .filter((flag) => !query || hexToNanoId(flag._id).startsWith(query))
+      .slice(0, 24)
+      .map((flag) => ({
+        name: `${hexToNanoId(flag._id)} - ${flag.flagImpact ?? 1}p - ${flag.reason}`.slice(0, 100),
+        value: flag._id.toHexString()
+      }));
+
+    if (options.all) choices.unshift({ name: 'All Flags', value: '*' });
+    return interaction.respond(choices);
+  }
+
   public async flagSearchAutoComplete(
     interaction: AutocompleteInteraction<'cached'>,
     args: { player?: string; flag_type?: 'ban' | 'strike' }
@@ -122,9 +155,13 @@ export class Autocomplete {
     if (args.player) {
       const text = args.player.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       if (this.client.coc.isValidTag(text)) {
-        filter.$or = [
-          { tag: this.client.coc.fixTag(text) },
-          { name: { $regex: `.*${text}.*`, $options: 'i' } }
+        filter.$and = [
+          {
+            $or: [
+              { tag: this.client.coc.fixTag(text) },
+              { name: { $regex: `.*${text}.*`, $options: 'i' } }
+            ]
+          }
         ];
       } else {
         filter.name = { $regex: `.*${text}.*`, $options: 'i' };

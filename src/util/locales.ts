@@ -762,6 +762,23 @@ export const command = {
       no_tag: 'You must provide a player tag to delete a flag.',
       success: 'Successfully deleted the flag with the tag {{tag}}.'
     },
+    edit: {
+      description: "Change a flag's reason, points or expiry.",
+      options: {
+        flag_ref: {
+          description: 'The flag ID, as /flag list shows it.'
+        },
+        reason: {
+          description: 'New reason for the flag.'
+        },
+        flag_impact: {
+          description: 'New number of points this flag counts as.'
+        },
+        flag_expiry_days: {
+          description: 'Days from now until it expires, 0 for never.'
+        }
+      }
+    },
     list: {
       description: 'List all player flags.',
       options: {

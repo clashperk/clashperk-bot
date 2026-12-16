@@ -499,7 +499,7 @@ Run before every command in priority order (highest priority first). First retur
 `/reminders-create` `/reminders-edit` `/reminders-delete` `/reminders-list` `/reminders-now`
 
 ### Flags
-`/flag-create` `/flag-delete` `/flag-list`
+`/flag-create` `/flag-delete` `/flag-edit` `/flag-list`
 
 ### Exports (Excel)
 `/export-wars` `/export-cwl` `/export-members` `/export-season` `/export-capital` `/export-rosters` `/export-users` and more

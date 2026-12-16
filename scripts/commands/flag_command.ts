@@ -121,6 +121,76 @@ export const FLAG_COMMAND: RESTPostAPIApplicationCommandsJSONBody = {
       ]
     },
     {
+      name: 'edit',
+      description: command.flag.edit.description,
+      description_localizations: translation('command.flag.edit.description'),
+      type: ApplicationCommandOptionType.Subcommand,
+      options: [
+        {
+          name: 'flag_type',
+          description: command.flag.options.flag_type.description,
+          description_localizations: translation('command.flag.options.flag_type.description'),
+          type: ApplicationCommandOptionType.String,
+          required: true,
+          choices: [
+            {
+              name: common.choices.flag.ban,
+              name_localizations: translation('common.choices.flag.ban'),
+              value: 'ban'
+            },
+            {
+              name: common.choices.flag.strike,
+              name_localizations: translation('common.choices.flag.strike'),
+              value: 'strike'
+            }
+          ]
+        },
+        {
+          name: 'player',
+          description: command.flag.list.options.player.description,
+          description_localizations: translation('command.flag.list.options.player.description'),
+          type: ApplicationCommandOptionType.String,
+          required: true,
+          autocomplete: true
+        },
+        {
+          name: 'flag_ref',
+          description: command.flag.edit.options.flag_ref.description,
+          description_localizations: translation('command.flag.edit.options.flag_ref.description'),
+          type: ApplicationCommandOptionType.String,
+          required: true,
+          autocomplete: true
+        },
+        {
+          name: 'reason',
+          description: command.flag.edit.options.reason.description,
+          description_localizations: translation('command.flag.edit.options.reason.description'),
+          max_length: 256,
+          type: ApplicationCommandOptionType.String
+        },
+        {
+          name: 'flag_impact',
+          description: command.flag.edit.options.flag_impact.description,
+          description_localizations: translation(
+            'command.flag.edit.options.flag_impact.description'
+          ),
+          type: ApplicationCommandOptionType.Integer,
+          max_value: 100,
+          min_value: 1
+        },
+        {
+          name: 'flag_expiry_days',
+          description: command.flag.edit.options.flag_expiry_days.description,
+          description_localizations: translation(
+            'command.flag.edit.options.flag_expiry_days.description'
+          ),
+          type: ApplicationCommandOptionType.Integer,
+          max_value: 100 * 365,
+          min_value: 0
+        }
+      ]
+    },
+    {
       name: 'delete',
       description: command.flag.delete.description,
       description_localizations: translation('command.flag.delete.description'),
