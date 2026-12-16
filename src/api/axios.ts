@@ -62,8 +62,8 @@ type RetryableConfig = InternalAxiosRequestConfig & { retried?: boolean; started
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 // Cloudflare sometimes accepts a request and never sends it to the API. A GET that hangs is cut at
-// 15 s and sent once more, so the worst case stays 30 s. The slowest GET takes about 12 s.
-const GET_TIMEOUT_MS = 15_000;
+// 10 s and sent once more. Outside ClickHouse stalls, GETs over 10 s are a few a day.
+const GET_TIMEOUT_MS = 10_000;
 
 const isRetryable = (error: AxiosError, config: RetryableConfig) => {
   const method = config.method?.toUpperCase() ?? '';
