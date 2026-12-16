@@ -21,34 +21,8 @@ export default class FlagDeleteCommand extends Command {
     interaction: AutocompleteInteraction<'cached'>,
     args: { player?: string; flag_ref?: string; flag_type?: 'ban' | 'strike' }
   ) {
-    const focused = interaction.options.getFocused(true);
-    if (focused.name === 'flag_ref') {
-      if (!args.player)
-        return interaction.respond([{ name: 'Select a player first!', value: '0' }]);
-
-      const playerTag = this.client.coc.fixTag(args.player);
-      const flags = await this.client.db
-        .collection<FlagsEntity>(Collections.FLAGS)
-        .find({
-          guild: interaction.guild.id,
-          tag: playerTag,
-          flagType: args.flag_type ?? undefined,
-          $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }]
-        })
-        .sort({ _id: -1 })
-        .toArray();
-
-      const refIds = flags
-        .map((flag) => ({
-          name: `${hexToNanoId(flag._id)} - ${flag.reason}`.slice(0, 100),
-          value: flag._id.toHexString(),
-          refId: hexToNanoId(flag._id)
-        }))
-        .filter(({ refId }) => (args.flag_ref ? refId === args.flag_ref.toUpperCase() : true))
-        .slice(0, 24);
-
-      refIds.unshift({ name: 'All Flags', value: '*', refId: '*' });
-      return interaction.respond(refIds.map(({ name, value }) => ({ name, value })));
+    if (interaction.options.getFocused(true).name === 'flag_ref') {
+      return this.client.autocomplete.flagRefAutocomplete(interaction, args, { all: true });
     }
 
     return this.client.autocomplete.flagSearchAutoComplete(interaction, args);

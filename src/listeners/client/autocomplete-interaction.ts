@@ -167,7 +167,7 @@ export default class AutocompleteInteractionListener extends Listener {
         if (
           interaction.commandName === 'flag' &&
           subCommand &&
-          ['delete', 'create', 'list'].includes(subCommand)
+          ['delete', 'create', 'list', 'edit'].includes(subCommand)
         ) {
           return this.client.autocomplete.handle(interaction);
         }
