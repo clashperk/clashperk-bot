@@ -60,13 +60,24 @@ const RETRYABLE_CODES = new Set(['ECONNRESET', 'EPIPE']);
 const RETRYABLE_METHODS = new Set(['GET', 'QUERY']);
 type RetryableConfig = InternalAxiosRequestConfig & { retried?: boolean; startedAt?: number };
 
+const DEFAULT_TIMEOUT_MS = 30_000;
+// Cloudflare sometimes accepts a request and never sends it to the API. A GET that hangs is cut at
+// 15 s and sent once more, so the worst case stays 30 s. The slowest GET takes about 12 s.
+const GET_TIMEOUT_MS = 15_000;
+
+const isRetryable = (error: AxiosError, config: RetryableConfig) => {
+  const method = config.method?.toUpperCase() ?? '';
+  if (error.code === 'ECONNABORTED') return method === 'GET';
+  return RETRYABLE_METHODS.has(method) && RETRYABLE_CODES.has(error.code ?? '');
+};
+
 // the host has no IPv6 route, so every AAAA attempt ends in ENETUNREACH before falling back
 const agentOptions = { keepAlive: true, family: 4 } as const;
 
 const httpClient = new HttpClient({
   baseURL: `${process.env.INTERNAL_API_BASE_URL}/v1`,
   secure: true,
-  timeout: 30_000,
+  timeout: DEFAULT_TIMEOUT_MS,
   httpAgent: new HttpAgent(agentOptions),
   httpsAgent: new HttpsAgent(agentOptions),
   securityWorker: () => {
@@ -81,6 +92,10 @@ const httpClient = new HttpClient({
 
 httpClient.instance.interceptors.request.use((config: RetryableConfig) => {
   config.startedAt ??= performance.now();
+  // A timeout other than the default was set by the caller and is kept.
+  if (config.method?.toUpperCase() === 'GET' && config.timeout === DEFAULT_TIMEOUT_MS) {
+    config.timeout = GET_TIMEOUT_MS;
+  }
   const client = container.resolve(Client);
   config.headers.set('User-Agent', userAgent(client.user?.id));
   // Custom and test bots name themselves, so the API makes its Discord calls with their own token.
@@ -94,13 +109,7 @@ httpClient.instance.interceptors.response.use(
     const client = container.resolve(Client);
 
     const config = error.config as RetryableConfig | undefined;
-    if (
-      config &&
-      !config.retried &&
-      !error.response &&
-      RETRYABLE_METHODS.has(config.method?.toUpperCase() ?? '') &&
-      RETRYABLE_CODES.has(error.code ?? '')
-    ) {
+    if (config && !config.retried && !error.response && isRetryable(error, config)) {
       config.retried = true;
       // A failed retry goes through this interceptor again, which logs and reports it.
       const response = await httpClient.instance.request(config);
