@@ -859,12 +859,12 @@
   },
   {
     "name": "bot-personalizer",
-    "description": "Build your own Discord bot!",
+    "description": "Change ClashPerk's avatar and nickname in your server.",
     "description_long": null,
     "options": [
       {
         "name": "opt_out",
-        "description": "Opt-out from the custom bot and delete related services.",
+        "description": "Remove the custom avatar and nickname, or delete your custom bot.",
         "type": "Boolean",
         "choices": []
       }
