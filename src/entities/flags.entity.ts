@@ -19,6 +19,8 @@ export interface FlagsEntity {
     trigger: 'war_missed_attacks' | 'cwl_missed_attacks' | 'raid_attacks' | 'clan_games_points';
     eventId: string;
     eventName: string | null;
+    /** The server's clan in the event. Older flags don't have it. */
+    clan?: { tag: string; name: string };
     value: number;
   };
 }
