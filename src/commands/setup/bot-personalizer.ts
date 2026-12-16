@@ -19,7 +19,7 @@ import {
 } from 'discord.js';
 import moment from 'moment';
 import { Command } from '../../lib/handlers.js';
-import { hasCustomBotAccess } from '../../struct/subscribers.js';
+import { hasCustomBotAccess, hasQuickCustomizeAccess } from '../../struct/subscribers.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { createInteractionCollector } from '../../util/collectors.js';
 
@@ -59,18 +59,22 @@ export default class SetupCustomBotCommand extends Command {
       );
     }
 
-    const container = new ContainerBuilder()
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          [
-            '### Build your own Discord bot!',
-            '',
-            'Personalize this bot to match your server. Choose a quick setup to update the avatar and nickname instantly, or deploy a fully branded bot with your own token.',
-            '',
-            '[How to setup your personalized bot?](<https://docs.clashperk.com/features/bot-personalizer>)'
-          ].join('\n')
-        )
+    const canDeployBot = !!patron && hasCustomBotAccess(patron);
+    const container = new ContainerBuilder().addTextDisplayComponents(
+      new TextDisplayBuilder().setContent(
+        [
+          canDeployBot ? '### Build your own Discord bot!' : '### Customize ClashPerk',
+          '',
+          canDeployBot
+            ? 'Personalize this bot to match your server. Choose a quick setup to update the avatar and nickname instantly, or deploy a fully branded bot with your own token.'
+            : "Give ClashPerk your own avatar and nickname in this server. It's ready in a few seconds.",
+          '',
+          '[How to setup your personalized bot?](<https://docs.clashperk.com/features/bot-personalizer>)'
+        ].join('\n')
       )
+    );
+
+    container
       .addSeparatorComponents((s) => s.setSpacing(SeparatorSpacingSize.Small))
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
@@ -84,25 +88,29 @@ export default class SetupCustomBotCommand extends Command {
             .setLabel('Quick Customize')
             .setStyle(ButtonStyle.Secondary)
         )
-      )
-      .addSeparatorComponents((s) => s.setSpacing(SeparatorSpacingSize.Small))
-      .addTextDisplayComponents(
-        new TextDisplayBuilder().setContent(
-          '### Full Custom Bot Setup \nDeploy your own fully branded bot using a custom token from the Discord Developer Portal.'
-        )
-      )
-      .addActionRowComponents((r) =>
-        r.addComponents(
-          new ButtonBuilder()
-            .setCustomId(customIds.token)
-            .setLabel("Let's start!")
-            .setStyle(ButtonStyle.Primary),
-          new ButtonBuilder()
-            .setURL('https://discord.com/developers/applications')
-            .setLabel('Developer Portal')
-            .setStyle(ButtonStyle.Link)
-        )
       );
+
+    if (canDeployBot) {
+      container
+        .addSeparatorComponents((s) => s.setSpacing(SeparatorSpacingSize.Small))
+        .addTextDisplayComponents(
+          new TextDisplayBuilder().setContent(
+            '### Full Custom Bot Setup \nDeploy your own fully branded bot using a custom token from the Discord Developer Portal.'
+          )
+        )
+        .addActionRowComponents((r) =>
+          r.addComponents(
+            new ButtonBuilder()
+              .setCustomId(customIds.token)
+              .setLabel("Let's start!")
+              .setStyle(ButtonStyle.Primary),
+            new ButtonBuilder()
+              .setURL('https://discord.com/developers/applications')
+              .setLabel('Developer Portal')
+              .setStyle(ButtonStyle.Link)
+          )
+        );
+    }
 
     const message = await interaction.editReply({
       components: [container],
@@ -117,9 +125,9 @@ export default class SetupCustomBotCommand extends Command {
     };
 
     const handleTokenSetup = async (action: ButtonInteraction<'cached'>) => {
-      const isEligible =
-        patron && hasCustomBotAccess(patron) && this.isAllowedGuild(patron, action.guildId);
-      if (!isEligible) return fallbackMessage(action);
+      if (!canDeployBot || !this.isAllowedGuild(patron, action.guildId)) {
+        return fallbackMessage(action);
+      }
 
       const modalCustomId = this.client.uuid(action.user.id);
 
@@ -245,7 +253,7 @@ export default class SetupCustomBotCommand extends Command {
 
     const handleCustomize = async (action: ButtonInteraction<'cached'>) => {
       const isEligible =
-        patron && hasCustomBotAccess(patron) && this.isAllowedGuild(patron, action.guildId);
+        patron && hasQuickCustomizeAccess(patron) && this.isAllowedGuild(patron, action.guildId);
       if (!isEligible) return fallbackMessage(action);
 
       const modalCustomId = this.client.uuid(action.user.id);
