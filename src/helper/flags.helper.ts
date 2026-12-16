@@ -1,6 +1,8 @@
 import { FlagsEntity } from '@app/entities';
 import { escapeMarkdown } from 'discord.js';
+import { ObjectId } from 'mongodb';
 import pluralize from 'pluralize';
+import { hexToNanoId } from '../util/helper.js';
 
 export type FlagSource = NonNullable<FlagsEntity['source']>;
 
@@ -25,4 +27,14 @@ export function flagSourceText(source: FlagSource) {
     case 'clan_games_points':
       return `Auto: ${source.value.toLocaleString('en-US')} Clan Games points`;
   }
+}
+
+export const flagPoints = (points: number) => `${points} point${points === 1 ? '' : 's'}`;
+
+/** Matches the full ObjectId (autocomplete value) or the short ID shown in lists. */
+export function findFlagByRef<T extends { _id: ObjectId }>(flags: T[], ref: string) {
+  const value = ref.trim().toUpperCase();
+  return flags.find(
+    (flag) => flag._id.toHexString().toUpperCase() === value || hexToNanoId(flag._id) === value
+  );
 }
