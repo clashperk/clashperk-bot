@@ -155,9 +155,13 @@ export class Autocomplete {
     if (args.player) {
       const text = args.player.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
       if (this.client.coc.isValidTag(text)) {
-        filter.$or = [
-          { tag: this.client.coc.fixTag(text) },
-          { name: { $regex: `.*${text}.*`, $options: 'i' } }
+        filter.$and = [
+          {
+            $or: [
+              { tag: this.client.coc.fixTag(text) },
+              { name: { $regex: `.*${text}.*`, $options: 'i' } }
+            ]
+          }
         ];
       } else {
         filter.name = { $regex: `.*${text}.*`, $options: 'i' };
