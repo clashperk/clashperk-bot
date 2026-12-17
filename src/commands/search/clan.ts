@@ -14,7 +14,7 @@ import {
 import { cluster } from 'radash';
 import { getClanSwitchingMenu } from '../../helper/clans.helper.js';
 import { getClanDailyAverage } from '../../helper/activity.helper.js';
-import { getClanDonations } from '../../helper/donations.helper.js';
+import { findClanDonations } from '../../helper/donations.helper.js';
 import { Command } from '../../lib/handlers.js';
 import { MembersCommandOptions } from '../../util/command.options.js';
 import { CLAN_LABELS, CWL_LEAGUES, EMOJIS, ORANGE_NUMBERS, TOWN_HALLS } from '../../util/emojis.js';
@@ -180,11 +180,15 @@ export default class ClanCommand extends Command {
       fields.push(
         ...[
           '**Total Attacks**',
-          `${EMOJIS.SWORD} ${season.attackWins} ${EMOJIS.SHIELD} ${season.defenseWins}`,
-          '**Total Donations**',
-          `${EMOJIS.TROOPS_DONATE} ${season.donations} ${EMOJIS.UP_KEY} ${season.donationsReceived} ${EMOJIS.DOWN_KEY}`
+          `${EMOJIS.SWORD} ${season.attackWins} ${EMOJIS.SHIELD} ${season.defenseWins}`
         ]
       );
+      if (season.donations !== null) {
+        fields.push(
+          '**Total Donations**',
+          `${EMOJIS.TROOPS_DONATE} ${season.donations} ${EMOJIS.UP_KEY} ${season.donationsReceived} ${EMOJIS.DOWN_KEY}`
+        );
+      }
     }
 
     if (wars.length) {
@@ -295,9 +299,11 @@ export default class ClanCommand extends Command {
           }
         ])
         .toArray(),
-      getClanDonations(clan.tag, startTime, endTime)
+      findClanDonations(clan.tag, startTime, endTime)
     ]);
     if (!attacks) return null;
+
+    if (!donations) return { ...attacks, donations: null };
 
     const members = clan.memberList.flatMap((member) => donations.get(member.tag) ?? []);
     return {

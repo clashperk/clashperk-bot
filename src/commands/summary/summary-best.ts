@@ -16,7 +16,7 @@ import { unique } from 'radash';
 import { Command } from '../../lib/handlers.js';
 import { BLUE_NUMBERS, EMOJIS } from '../../util/emojis.js';
 import { getClansClanGamesPoints, totalClanGamesPoints } from '../../helper/clan-games.helper.js';
-import { getClanDonations } from '../../helper/donations.helper.js';
+import { findClanDonations } from '../../helper/donations.helper.js';
 import { clanGamesWindow } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
 
@@ -452,7 +452,9 @@ export default class SummaryBestCommand extends Command {
       aggregated,
       ...(await Promise.all([
         this.clanGamesRankings(_clans, seasonId, order),
-        this.donationRankings(_clans, seasonId, order)
+        !args.selected || args.selected.includes('_donations')
+          ? this.donationRankings(_clans, seasonId, order)
+          : { _donations: [] }
       ]))
     );
 
@@ -600,11 +602,13 @@ export default class SummaryBestCommand extends Command {
   private async donationRankings(clans: APIClan[], seasonId: string, order: 'asc' | 'desc') {
     const { startTime, endTime } = Season.getLeagueSeasonById(seasonId);
     const totals = await Promise.all(
-      clans.map((clan) => getClanDonations(clan.tag, startTime, endTime))
+      clans.map((clan) => findClanDonations(clan.tag, startTime, endTime))
     );
+    // A ranking missing a clan would be wrong, so none is shown.
+    if (totals.some((clan) => !clan)) return { _donations: [] };
     const members = new Map(clans.flatMap((clan) => clan.memberList).map((m) => [m.tag, m]));
     const donated = new Map<string, number>();
-    for (const recorded of totals.flatMap((clan) => [...clan.values()])) {
+    for (const recorded of totals.flatMap((clan) => [...(clan?.values() ?? [])])) {
       if (!members.has(recorded.tag)) continue;
       donated.set(recorded.tag, (donated.get(recorded.tag) ?? 0) + recorded.donations);
     }

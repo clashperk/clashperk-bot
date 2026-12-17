@@ -1,4 +1,8 @@
+import { parallel } from 'radash';
+import { container } from 'tsyringe';
 import { api, encode } from '../api/axios.js';
+import { Client } from '../struct/client.js';
+import { errorStack } from '../util/logger.js';
 
 type Totals = { donations: number; donationsReceived: number };
 
@@ -14,6 +18,13 @@ export const getClanDonations = async (clanTag: string, startDate: Date, endDate
   });
   return new Map(data.items.map((item) => [item.tag, item]));
 };
+
+/** Like getClanDonations, but null when the API fails, for replies that can go without donations. */
+export const findClanDonations = (clanTag: string, startDate: Date, endDate: Date) =>
+  getClanDonations(clanTag, startDate, endDate).catch((error: unknown) => {
+    container.resolve(Client).logger.error(errorStack(error), { label: 'ClanDonations' });
+    return null;
+  });
 
 const addSeason = (totals: SeasonDonations, tag: string, season: string, add: Totals) => {
   const seasons = totals.get(tag) ?? new Map<string, Totals>();
@@ -45,10 +56,8 @@ export const getPlayersSeasonDonations = async (
   clanTags: string[],
   limit: number
 ) => {
-  const players = await Promise.all(
-    playerTags.map((playerTag) =>
-      api.players.getPlayerSeasons({ playerTag: encode(playerTag), limit })
-    )
+  const players = await parallel(5, playerTags, (playerTag) =>
+    api.players.getPlayerSeasons({ playerTag: encode(playerTag), limit })
   );
   const totals: SeasonDonations = new Map();
   players.forEach(({ data }, i) => {
