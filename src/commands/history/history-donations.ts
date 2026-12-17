@@ -7,6 +7,13 @@ import { CreateGoogleSheet, createGoogleSheet } from '../../struct/google.js';
 import { getExportComponents } from '../../util/helper.js';
 import { handlePagination } from '../../util/pagination.js';
 import { Util } from '../../util/toolkit.js';
+import {
+  getClansSeasonDonations,
+  getPlayersSeasonDonations,
+  SeasonDonations
+} from '../../helper/donations.helper.js';
+
+const SEASONS = 12;
 
 export default class DonationsHistoryCommand extends Command {
   public constructor() {
@@ -31,29 +38,13 @@ export default class DonationsHistoryCommand extends Command {
 
     if (args.user) {
       const playerTags = await this.client.resolver.getLinkedPlayerTags(args.user.id);
-      const { embeds, result } = await this.getHistory(interaction, playerTags, includedClans);
-      if (!result.length) {
-        return interaction.editReply(this.i18n('common.no_data', { lng: interaction.locale }));
-      }
-
-      return handlePagination(interaction, embeds, (action) =>
-        this.export(action, result, includedClans)
-      );
+      return this.replyWithHistory(interaction, playerTags, includedClans);
     }
 
     if (args.player) {
       const player = await this.client.resolver.resolvePlayer(interaction, args.player);
       if (!player) return null;
-      const playerTags = [player.tag];
-      const { embeds, result } = await this.getHistory(interaction, playerTags, includedClans);
-
-      if (!result.length) {
-        return interaction.editReply(this.i18n('common.no_data', { lng: interaction.locale }));
-      }
-
-      return handlePagination(interaction, embeds, (action) =>
-        this.export(action, result, includedClans)
-      );
+      return this.replyWithHistory(interaction, [player.tag], includedClans);
     }
 
     if (!clans.length && tags.length)
@@ -74,22 +65,40 @@ export default class DonationsHistoryCommand extends Command {
 
     const _clans = await this.client.redis.getClans(clans.map((clan) => clan.tag));
     const playerTags = _clans.flatMap((clan) => clan.memberList.map((member) => member.tag));
-    const { embeds, result } = await this.getHistory(interaction, playerTags, clans);
+    const donations = await getClansSeasonDonations(
+      clans.map((clan) => clan.tag),
+      SEASONS
+    );
+    return this.replyWithHistory(interaction, playerTags, clans, donations);
+  }
 
+  /** `donations` defaults to the players' own season totals, in `clans` only when given. */
+  private async replyWithHistory(
+    interaction: CommandInteraction<'cached'>,
+    playerTags: string[],
+    clans: { name: string; tag: string }[],
+    donations?: SeasonDonations
+  ) {
+    const totals =
+      donations ??
+      (await getPlayersSeasonDonations(
+        playerTags,
+        clans.map((clan) => clan.tag),
+        SEASONS
+      ));
+    const { embeds, result } = await this.getHistory(interaction, playerTags, totals, clans);
     if (!result.length) {
       return interaction.editReply(this.i18n('common.no_data', { lng: interaction.locale }));
     }
-
-    return handlePagination(interaction, embeds, (action) => this.export(action, result, clans));
+    return handlePagination(interaction, embeds, (action) => this.export(action, result, totals));
   }
 
   private async getHistory(
     interaction: CommandInteraction<'cached'>,
     playerTags: string[],
-    clans?: { name: string; tag: string }[]
+    totals: SeasonDonations,
+    clans: { name: string; tag: string }[]
   ) {
-    const clanTags = clans?.map((clan) => clan.tag);
-
     const result = await this.client.db
       .collection(Collections.PLAYER_SEASONS)
       .aggregate<AggregatedResult>([
@@ -136,7 +145,6 @@ export default class DonationsHistoryCommand extends Command {
             seasons: {
               $push: {
                 season: '$season',
-                clans: '$clans',
                 donations: '$donations'
               }
             }
@@ -155,7 +163,7 @@ export default class DonationsHistoryCommand extends Command {
       const embed = new EmbedBuilder();
       embed.setColor(this.client.embed(interaction));
       embed.setTitle('Donation History (last 6 months)');
-      if (clans?.length)
+      if (clans.length)
         embed.setFooter({ text: clans.map((clan) => `${clan.name} (${clan.tag})`).join(', ') });
 
       chunk.forEach(({ name, tag, seasons }) => {
@@ -166,21 +174,9 @@ export default class DonationsHistoryCommand extends Command {
             `\u200e${'DON'.padStart(7, ' ')} ${'REC'.padStart(7, ' ')}    SEASON`,
             seasons
               .map((season) => {
-                const clans = Object.entries(season.clans ?? {})
-                  .filter(([key, val]) => val && (clanTags?.length ? clanTags.includes(key) : true))
-                  .map(([_, val]) => val!);
-
-                const { donations, donationsReceived } = clans.reduce(
-                  (acc, cur) => {
-                    acc.donations += cur?.donations.total ?? 0;
-                    acc.donationsReceived += cur?.donationsReceived.total ?? 0;
-                    return acc;
-                  },
-                  { donations: 0, donationsReceived: 0 }
-                );
-                const _donations = donations; // Math.max(donations, season.donations);
-                const don = Util.formatNumber(_donations).padStart(7, ' ');
-                const rec = Util.formatNumber(donationsReceived).padStart(7, ' ');
+                const recorded = totals.get(tag)?.get(season.season);
+                const don = Util.formatNumber(recorded?.donations ?? 0).padStart(7, ' ');
+                const rec = Util.formatNumber(recorded?.donationsReceived ?? 0).padStart(7, ' ');
                 return `${don} ${rec}  ${Util.leagueSeasonShortLabel(season.season)}`;
               })
               .join('\n'),
@@ -197,67 +193,23 @@ export default class DonationsHistoryCommand extends Command {
   private async export(
     interaction: ButtonInteraction<'cached'>,
     result: AggregatedResult[],
-    clans?: { name: string; tag: string }[]
+    totals: SeasonDonations
   ) {
-    const clanTags = clans?.map((clan) => clan.tag);
-
-    const chunks = result
-      .map((r) => {
-        const records = r.seasons.reduce<Record<string, ISeason>>((prev, acc) => {
-          prev[acc.season] ??= { ...acc, donationsReceived: 0 };
-
-          const clans = Object.entries(acc.clans ?? {})
-            .filter(([key, val]) => val && (clanTags?.length ? clanTags.includes(key) : true))
-            .map(([_, val]) => val!);
-
-          const { donations, donationsReceived } = clans.reduce(
-            (_acc, _cur) => {
-              _acc.donations += _cur?.donations.total ?? 0;
-              _acc.donationsReceived += _cur?.donationsReceived.total ?? 0;
-              return _acc;
-            },
-            { donations: 0, donationsReceived: 0 }
-          );
-
-          prev[acc.season].donations = donations; // Math.max(donations, prev[acc.season].donations);
-          prev[acc.season].donationsReceived = donationsReceived;
-          return prev;
-        }, {});
-        return { name: r.name, tag: r.tag, records };
-      })
-      .flat();
-
-    const seasonIds = Util.getLeagueSeasonIds(12);
-    const sheets: CreateGoogleSheet[] = [
-      {
-        title: `Donated`,
-        columns: [
-          { name: 'NAME', align: 'LEFT', width: 160 },
-          { name: 'TAG', align: 'LEFT', width: 160 },
-          ...seasonIds.map((s) => ({ name: Util.leagueSeasonLabel(s), align: 'RIGHT', width: 100 }))
-        ],
-
-        rows: chunks.map((r) => [
-          r.name,
-          r.tag,
-          ...seasonIds.map((id) => r.records[id]?.donations ?? 0)
-        ])
-      },
-      {
-        title: `Received`,
-        columns: [
-          { name: 'NAME', align: 'LEFT', width: 160 },
-          { name: 'TAG', align: 'LEFT', width: 160 },
-          ...seasonIds.map((s) => ({ name: Util.leagueSeasonLabel(s), align: 'RIGHT', width: 100 }))
-        ],
-
-        rows: chunks.map((r) => [
-          r.name,
-          r.tag,
-          ...seasonIds.map((id) => r.records[id]?.donationsReceived ?? 0)
-        ])
-      }
-    ];
+    const seasonIds = Util.getLeagueSeasonIds(SEASONS);
+    const sheet = (title: string, key: 'donations' | 'donationsReceived'): CreateGoogleSheet => ({
+      title,
+      columns: [
+        { name: 'NAME', align: 'LEFT', width: 160 },
+        { name: 'TAG', align: 'LEFT', width: 160 },
+        ...seasonIds.map((s) => ({ name: Util.leagueSeasonLabel(s), align: 'RIGHT', width: 100 }))
+      ],
+      rows: result.map((r) => [
+        r.name,
+        r.tag,
+        ...seasonIds.map((id) => totals.get(r.tag)?.get(id)?.[key] ?? 0)
+      ])
+    });
+    const sheets = [sheet('Donated', 'donations'), sheet('Received', 'donationsReceived')];
 
     const spreadsheet = await createGoogleSheet(
       `${interaction.guild.name} [Donations History]`,
@@ -271,18 +223,9 @@ export default class DonationsHistoryCommand extends Command {
 }
 
 interface ISeason {
-  clans?: Record<
-    string,
-    {
-      donations: { total: number };
-      donationsReceived: { total: number };
-    } | null
-  >;
   season: string;
-  /** calculates overall */
+  /** Donated by type, from the achievements */
   donations: number;
-  /** alway 0 */
-  donationsReceived: number;
 }
 
 interface AggregatedResult {

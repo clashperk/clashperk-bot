@@ -14,6 +14,7 @@ import {
 import { cluster } from 'radash';
 import { getClanSwitchingMenu } from '../../helper/clans.helper.js';
 import { getClanDailyAverage } from '../../helper/activity.helper.js';
+import { getClanDonations } from '../../helper/donations.helper.js';
 import { Command } from '../../lib/handlers.js';
 import { MembersCommandOptions } from '../../util/command.options.js';
 import { CLAN_LABELS, CWL_LEAGUES, EMOJIS, ORANGE_NUMBERS, TOWN_HALLS } from '../../util/emojis.js';
@@ -273,56 +274,37 @@ export default class ClanCommand extends Command {
   }
 
   private async getSeason(clan: APIClan) {
-    const [result] = await this.client.db
-      .collection(Collections.PLAYER_SEASONS)
-      .aggregate<{
-        donations: number;
-        donationsReceived: number;
-        attackWins: number;
-        defenseWins: number;
-      }>([
-        {
-          $match: {
-            __clans: clan.tag,
-            season: Season.leagueId,
-            tag: { $in: clan.memberList.map((m) => m.tag) }
-          }
-        },
-        {
-          $project: {
-            attackWins: 1,
-            defenseWins: 1,
-            donations: `$clans.${clan.tag}.donations.total`,
-            donationsReceived: `$clans.${clan.tag}.donationsReceived.total`
-          }
-        },
-        {
-          $sort: { donations: -1 }
-        },
-        {
-          $limit: 50
-        },
-        {
-          $group: {
-            _id: null,
-            donations: {
-              $sum: '$donations'
-            },
-            donationsReceived: {
-              $sum: '$donationsReceived'
-            },
-            attackWins: {
-              $sum: '$attackWins'
-            },
-            defenseWins: {
-              $sum: '$defenseWins'
+    const { startTime, endTime } = Season.getLeagueSeasonById(Season.leagueId);
+    const [[attacks], donations] = await Promise.all([
+      this.client.db
+        .collection(Collections.PLAYER_SEASONS)
+        .aggregate<{ attackWins: number; defenseWins: number }>([
+          {
+            $match: {
+              __clans: clan.tag,
+              season: Season.leagueId,
+              tag: { $in: clan.memberList.map((m) => m.tag) }
+            }
+          },
+          {
+            $group: {
+              _id: null,
+              attackWins: { $sum: '$attackWins' },
+              defenseWins: { $sum: '$defenseWins' }
             }
           }
-        }
-      ])
-      .toArray();
+        ])
+        .toArray(),
+      getClanDonations(clan.tag, startTime, endTime)
+    ]);
+    if (!attacks) return null;
 
-    return result;
+    const members = clan.memberList.flatMap((member) => donations.get(member.tag) ?? []);
+    return {
+      ...attacks,
+      donations: members.reduce((sum, member) => sum + member.donations, 0),
+      donationsReceived: members.reduce((sum, member) => sum + member.donationsReceived, 0)
+    };
   }
 
   private async getWars(tag: string) {

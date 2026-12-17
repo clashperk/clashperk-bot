@@ -1,4 +1,3 @@
-import { Collections } from '@app/constants';
 import { APIClan } from 'clashofclans.js';
 import {
   ActionRowBuilder,
@@ -13,23 +12,27 @@ import {
 } from 'discord.js';
 import { Command } from '../../lib/handlers.js';
 import { BLUE_NUMBERS, EMOJIS, ORANGE_NUMBERS } from '../../util/emojis.js';
-import { recoverDonations } from '../../util/helper.js';
+import { getClanDonations } from '../../helper/donations.helper.js';
 import { Season, Util } from '../../util/toolkit.js';
 
-const ratioAndTotal = [
-  {
-    $set: {
-      ratio: {
-        $cond: [
-          { $eq: ['$donationsReceived', 0] },
-          0,
-          { $round: [{ $divide: ['$donations', '$donationsReceived'] }, 2] }
-        ]
-      },
-      total: { $add: ['$donations', '$donationsReceived'] }
-    }
+type ClanTotals = Awaited<ReturnType<typeof getClanDonations>>;
+
+const withRatio = <T extends Pick<DonationStats, 'donations' | 'donationsReceived'>>(row: T) => ({
+  ...row,
+  difference: row.donations - row.donationsReceived,
+  ratio: row.donationsReceived === 0 ? 0 : +(row.donations / row.donationsReceived).toFixed(2),
+  total: row.donations + row.donationsReceived
+});
+
+const sortRows = <T extends DonationStats>(rows: T[], keys: (keyof T)[], orderBy?: OrderType) => {
+  for (const key of keys) {
+    rows.sort((a, b) => {
+      const diff = (a[key] as number) - (b[key] as number);
+      return orderBy === 'asc' ? diff : -diff;
+    });
   }
-];
+  return rows;
+};
 
 export default class DonationSummaryCommand extends Command {
   public constructor() {
@@ -63,21 +66,23 @@ export default class DonationSummaryCommand extends Command {
       return interaction.editReply(this.i18n('common.fetch_failed', { lng: interaction.locale }));
     }
 
-    await Promise.allSettled(fetched.map((clan) => recoverDonations(clan, season)));
-    const [topClansEmbed, topPlayersEmbed] = await Promise.all([
-      this.clanDonations(interaction, {
-        clans: fetched,
-        seasonId: season,
-        sortBy: args.sort_by,
-        orderBy: args.order_by
-      }),
-      this.playerDonations(interaction, {
-        clans: fetched,
-        seasonId: season,
-        sortBy: args.sort_by,
-        orderBy: args.order_by
-      })
-    ]);
+    const { startTime, endTime } = Season.getLeagueSeasonById(season);
+    const totals = await Promise.all(
+      fetched.map((clan) => getClanDonations(clan.tag, startTime, endTime))
+    );
+    const topClansEmbed = this.clanDonations(interaction, {
+      clans: fetched,
+      totals,
+      sortBy: args.sort_by,
+      orderBy: args.order_by
+    });
+    const topPlayersEmbed = this.playerDonations(interaction, {
+      clans: fetched,
+      totals,
+      seasonId: season,
+      sortBy: args.sort_by,
+      orderBy: args.order_by
+    });
 
     const payload = {
       cmd: this.id,
@@ -225,16 +230,16 @@ export default class DonationSummaryCommand extends Command {
       .join(' ');
   }
 
-  private async clanDonations(
+  private clanDonations(
     interaction: BaseInteraction<'cached'>,
     {
       clans,
-      seasonId,
+      totals,
       sortBy,
       orderBy
     }: {
       clans: APIClan[];
-      seasonId: string;
+      totals: ClanTotals[];
       sortBy?: SortType[];
       orderBy?: OrderType;
     }
@@ -244,81 +249,22 @@ export default class DonationSummaryCommand extends Command {
       iconURL: interaction.guild.iconURL({ forceStatic: false })!
     });
 
-    const orders = [];
-    for (const key of sortBy ?? ['donations']) {
-      if (key === 'townHallLevel') {
-        orders.push({ $sort: { donations: orderBy === 'asc' ? 1 : -1 } });
-      } else {
-        orders.push({ $sort: { [key]: orderBy === 'asc' ? 1 : -1 } });
-      }
-    }
-
-    const aggregated = await this.client.db
-      .collection(Collections.PLAYER_SEASONS)
-      .aggregate<DonationStats>([
-        {
-          $match: {
-            season: seasonId,
-            __clans: { $in: clans.map((clan) => clan.tag) }
-          }
-        },
-        {
-          $project: {
-            clans: {
-              $objectToArray: '$clans'
-            },
-            name: 1,
-            tag: 1
-          }
-        },
-        {
-          $unwind: {
-            path: '$clans'
-          }
-        },
-        {
-          $project: {
-            name: 1,
-            tag: 1,
-            clanTag: '$clans.v.tag',
-            clanName: '$clans.v.name',
-            donations: '$clans.v.donations.total',
-            donationsReceived: '$clans.v.donationsReceived.total'
-          }
-        },
-        {
-          $match: {
-            clanTag: {
-              $in: clans.map((clan) => clan.tag)
-            }
-          }
-        },
-        {
-          $group: {
-            _id: '$clanTag',
-            donations: {
-              $sum: '$donations'
-            },
-            donationsReceived: {
-              $sum: '$donationsReceived'
-            },
-            difference: {
-              $sum: {
-                $subtract: ['$donations', '$donationsReceived']
-              }
-            },
-            name: {
-              $first: '$clanName'
-            },
-            tag: {
-              $first: '$clanTag'
-            }
-          }
-        },
-        ...ratioAndTotal,
-        ...orders
-      ])
-      .toArray();
+    const sum = (clan: ClanTotals, key: 'donations' | 'donationsReceived') =>
+      [...clan.values()].reduce((total, player) => total + player[key], 0);
+    const aggregated = sortRows(
+      clans
+        .map((clan, i) =>
+          withRatio({
+            tag: clan.tag,
+            name: clan.name,
+            donations: sum(totals[i], 'donations'),
+            donationsReceived: sum(totals[i], 'donationsReceived')
+          })
+        )
+        .filter((clan) => clan.total > 0),
+      (sortBy ?? ['donations']).map((key) => (key === 'townHallLevel' ? 'donations' : key)),
+      orderBy
+    );
 
     const columns = this.columns(sortBy, aggregated);
 
@@ -342,89 +288,41 @@ export default class DonationSummaryCommand extends Command {
     return embed;
   }
 
-  private async playerDonations(
+  private playerDonations(
     interaction: BaseInteraction<'cached'>,
     {
       clans,
+      totals,
       seasonId,
       sortBy,
       orderBy
     }: {
       clans: APIClan[];
+      totals: ClanTotals[];
       seasonId: string;
       sortBy?: SortType[];
       orderBy?: OrderType;
     }
   ) {
-    const orders = [];
-    for (const key of sortBy ?? ['donations'])
-      orders.push({ $sort: { [key]: orderBy === 'asc' ? 1 : -1 } });
-
-    let members = await this.client.db
-      .collection(Collections.PLAYER_SEASONS)
-      .aggregate<DonationStats & { townHallLevel: number }>([
-        {
-          $match: {
-            __clans: { $in: clans.map((clan) => clan.tag) },
-            season: seasonId
-          }
-        },
-        {
-          $project: {
-            clans: { $objectToArray: '$clans' },
-            name: 1,
-            tag: 1,
-            townHallLevel: 1
-          }
-        },
-        {
-          $unwind: { path: '$clans' }
-        },
-        {
-          $project: {
-            name: 1,
-            tag: 1,
-            clanTag: '$clans.v.tag',
-            clanName: '$clans.v.name',
-            donations: '$clans.v.donations.total',
-            townHallLevel: '$townHallLevel',
-            donationsReceived: '$clans.v.donationsReceived.total'
-          }
-        },
-        {
-          $match: { clanTag: { $in: clans.map((clan) => clan.tag) } }
-        },
-        {
-          $group: {
-            _id: '$tag',
-            name: {
-              $first: '$name'
-            },
-            tag: {
-              $first: '$tag'
-            },
-            donations: {
-              $sum: '$donations'
-            },
-            donationsReceived: {
-              $sum: '$donationsReceived'
-            },
-            townHallLevel: {
-              $max: '$townHallLevel'
-            }
-          }
-        },
-        { $set: { difference: { $subtract: ['$donations', '$donationsReceived'] } } },
-        ...ratioAndTotal,
-        ...orders,
-        {
-          $limit: 150
-        }
-      ])
-      .toArray();
-
-    const playerTags = clans.flatMap((clan) => clan.memberList.map((m) => m.tag));
-    members = members.filter((m) => playerTags.includes(m.tag)).slice(0, 100);
+    // Current members only, with what they gave in every listed clan this season.
+    const current = new Map(clans.flatMap((clan) => clan.memberList).map((m) => [m.tag, m]));
+    const players = new Map<string, DonationStats & { townHallLevel: number }>();
+    for (const recorded of totals.flatMap((clan) => [...clan.values()])) {
+      const member = current.get(recorded.tag);
+      if (!member) continue;
+      const player = players.get(member.tag);
+      players.set(
+        member.tag,
+        withRatio({
+          tag: member.tag,
+          name: member.name,
+          townHallLevel: member.townHallLevel,
+          donations: (player?.donations ?? 0) + recorded.donations,
+          donationsReceived: (player?.donationsReceived ?? 0) + recorded.donationsReceived
+        })
+      );
+    }
+    const members = sortRows([...players.values()], sortBy ?? ['donations'], orderBy).slice(0, 100);
 
     const columns = this.columns(sortBy, members);
 

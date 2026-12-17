@@ -1,5 +1,3 @@
-import { Collections } from '@app/constants';
-import { PlayerSeasonsEntity } from '@app/entities';
 import {
   ActionRowBuilder,
   ButtonBuilder,
@@ -11,7 +9,8 @@ import {
 } from 'discord.js';
 import { Args, Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
-import { padStart, recoverDonations } from '../../util/helper.js';
+import { getClanDonations } from '../../helper/donations.helper.js';
+import { padStart } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
 
 export default class DonationsCommand extends Command {
@@ -66,18 +65,9 @@ export default class DonationsCommand extends Command {
     const season = args.season || Season.leagueId;
     const isSameSeason = Season.leagueId === season;
 
-    await recoverDonations(clan, season);
-    const dbMembers = await this.client.db
-      .collection<Pick<PlayerSeasonsEntity, 'tag' | 'clans' | 'townHallLevel'>>(
-        Collections.PLAYER_SEASONS
-      )
-      .find(
-        { season, __clans: clan.tag, tag: { $in: clan.memberList.map((m) => m.tag) } },
-        { projection: { tag: 1, clans: 1, townHallLevel: 1 } }
-      )
-      .toArray();
-
-    if (!dbMembers.length && !isSameSeason) {
+    const { startTime, endTime } = Season.getLeagueSeasonById(season);
+    const totals = await getClanDonations(clan.tag, startTime, endTime);
+    if (!totals.size && !isSameSeason) {
       return interaction.editReply(
         this.i18n('command.donations.no_season_data', { lng: interaction.locale, season })
       );
@@ -94,55 +84,25 @@ export default class DonationsCommand extends Command {
       total: number;
     }[] = [];
 
-    if (isSameSeason) {
-      for (const member of clan.memberList.filter((m) => !dbMembers.some((d) => d.tag === m.tag))) {
-        const { tag, name, townHallLevel, donations, donationsReceived } = member;
-        members.push({
-          tag,
-          name,
-          donated: donations,
-          received: donationsReceived,
-          townHall: townHallLevel,
-          difference: donations - donationsReceived,
-          ratio: +(donationsReceived === 0 ? 0 : donations / donationsReceived).toFixed(2),
-          total: donations + donationsReceived
-        });
-      }
-    }
-
-    for (const mem of clan.memberList) {
-      const m = dbMembers.find((m) => m.tag === mem.tag);
-      if (m) {
-        const curr = m.clans?.[clan.tag] ?? {
-          donations: { current: 0, total: 0 },
-          donationsReceived: { current: 0, total: 0 }
-        };
-        let donated = isSameSeason
-          ? mem.donations >= curr.donations.current
-            ? curr.donations.total + (mem.donations - curr.donations.current)
-            : curr.donations.total
-          : curr.donations.total;
-        if (isSameSeason) donated = Math.max(mem.donations, donated);
-
-        let received = isSameSeason
-          ? mem.donationsReceived >= curr.donationsReceived.current
-            ? curr.donationsReceived.total +
-              (mem.donationsReceived - curr.donationsReceived.current)
-            : curr.donationsReceived.total
-          : curr.donationsReceived.total;
-        if (isSameSeason) received = Math.max(mem.donationsReceived, received);
-
-        members.push({
-          name: mem.name,
-          tag: mem.tag,
-          townHall: mem.townHallLevel,
-          donated,
-          received,
-          difference: donated - received,
-          ratio: +(received === 0 ? 0 : donated / received).toFixed(2),
-          total: donated + received
-        });
-      }
+    // The totals lag the game by up to one tracking pass, which the live counter covers this season.
+    for (const member of clan.memberList) {
+      const recorded = totals.get(member.tag);
+      if (!recorded && !isSameSeason) continue;
+      const donated = Math.max(recorded?.donations ?? 0, isSameSeason ? member.donations : 0);
+      const received = Math.max(
+        recorded?.donationsReceived ?? 0,
+        isSameSeason ? member.donationsReceived : 0
+      );
+      members.push({
+        name: member.name,
+        tag: member.tag,
+        townHall: member.townHallLevel,
+        donated,
+        received,
+        difference: donated - received,
+        ratio: +(received === 0 ? 0 : donated / received).toFixed(2),
+        total: donated + received
+      });
     }
 
     const receivedMax = Math.max(...members.map((m) => m.received));
