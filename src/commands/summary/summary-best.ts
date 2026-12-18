@@ -16,6 +16,7 @@ import { unique } from 'radash';
 import { Command } from '../../lib/handlers.js';
 import { BLUE_NUMBERS, EMOJIS } from '../../util/emojis.js';
 import { getClansClanGamesPoints, totalClanGamesPoints } from '../../helper/clan-games.helper.js';
+import { findClanDonations } from '../../helper/donations.helper.js';
 import { clanGamesWindow } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
 
@@ -131,20 +132,6 @@ export default class SummaryBestCommand extends Command {
             _darkLoot: {
               $subtract: ['$darkElixirLoots.current', '$darkElixirLoots.initial']
             },
-            _troops: {
-              $subtract: ['$troopsDonations.current', '$troopsDonations.initial']
-            },
-            _spells: {
-              $subtract: ['$spellsDonations.current', '$spellsDonations.initial']
-            },
-            _sieges: {
-              $multiply: [
-                {
-                  $subtract: ['$siegeMachinesDonations.current', '$siegeMachinesDonations.initial']
-                },
-                30
-              ]
-            },
             _warStars: {
               $subtract: ['$clanWarStars.current', '$clanWarStars.initial']
             },
@@ -173,10 +160,7 @@ export default class SummaryBestCommand extends Command {
               $subtract: ['$capitalGoldContributions.current', '$capitalGoldContributions.initial']
             },
             _attackWins: '$attackWins',
-            _defenseWins: '$defenseWins',
-            clans: {
-              $objectToArray: '$clans'
-            }
+            _defenseWins: '$defenseWins'
           }
         },
         {
@@ -203,9 +187,6 @@ export default class SummaryBestCommand extends Command {
         },
         {
           $set: {
-            _donations: {
-              $sum: ['$_troops', '$_spells', '$_sieges']
-            },
             _score: {
               $max: ['$_score.count', 0]
             }
@@ -459,43 +440,6 @@ export default class SummaryBestCommand extends Command {
               {
                 $limit: 10
               }
-            ],
-            _donations: [
-              {
-                $unwind: '$clans'
-              },
-              {
-                $project: {
-                  name: 1,
-                  tag: 1,
-                  clan: '$clans.v'
-                }
-              },
-              {
-                $match: {
-                  'clan.tag': {
-                    $in: clans.map((clan) => clan.tag)
-                  }
-                }
-              },
-              {
-                $group: {
-                  _id: '$tag',
-                  name: { $first: '$name' },
-                  tag: { $first: '$tag' },
-                  value: {
-                    $sum: '$clan.donations.total'
-                  }
-                }
-              },
-              {
-                $sort: {
-                  value: order === 'desc' ? -1 : 1
-                }
-              },
-              {
-                $limit: 10
-              }
             ]
           }
         }
@@ -504,7 +448,15 @@ export default class SummaryBestCommand extends Command {
     if (!aggregated) {
       return interaction.editReply(this.i18n('common.no_data', { lng: interaction.locale }));
     }
-    Object.assign(aggregated, await this.clanGamesRankings(_clans, seasonId, order));
+    Object.assign(
+      aggregated,
+      ...(await Promise.all([
+        this.clanGamesRankings(_clans, seasonId, order),
+        !args.selected || args.selected.includes('_donations')
+          ? this.donationRankings(_clans, seasonId, order)
+          : { _donations: [] }
+      ]))
+    );
 
     const embed = new EmbedBuilder()
       .setTimestamp()
@@ -644,6 +596,31 @@ export default class SummaryBestCommand extends Command {
       .slice(0, 10);
 
     return { _clanGamesPoints, _clanGamesCompletionTime };
+  }
+
+  /** The clans' current members ranked by what they donated in the listed clans this season. */
+  private async donationRankings(clans: APIClan[], seasonId: string, order: 'asc' | 'desc') {
+    const { startTime, endTime } = Season.getLeagueSeasonById(seasonId);
+    const totals = await Promise.all(
+      clans.map((clan) => findClanDonations(clan.tag, startTime, endTime))
+    );
+    // A ranking missing a clan would be wrong, so none is shown.
+    if (totals.some((clan) => !clan)) return { _donations: [] };
+    const members = new Map(clans.flatMap((clan) => clan.memberList).map((m) => [m.tag, m]));
+    const donated = new Map<string, number>();
+    for (const recorded of totals.flatMap((clan) => [...(clan?.values() ?? [])])) {
+      if (!members.has(recorded.tag)) continue;
+      donated.set(recorded.tag, (donated.get(recorded.tag) ?? 0) + recorded.donations);
+    }
+    const _donations = [...donated]
+      .flatMap(([tag, value]) => {
+        const member = members.get(tag);
+        return member ? [{ name: member.name, tag, value }] : [];
+      })
+      .sort((a, b) => (order === 'desc' ? b.value - a.value : a.value - b.value))
+      .slice(0, 10);
+
+    return { _donations };
   }
 
   private _formatTime(diff: number) {

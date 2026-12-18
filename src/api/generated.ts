@@ -671,6 +671,18 @@ export interface ClanDonationsDto {
   items: ClanDonationDto[];
 }
 
+export interface ClanDonationSeasonDto {
+  /** The league season's id, its start date. */
+  season: string;
+  /** Everyone who donated or received in the clan that season, most donations first. */
+  items: ClanDonationDto[];
+}
+
+export interface ClanDonationSeasonsDto {
+  /** The latest league seasons, newest first, the current one included. */
+  items: ClanDonationSeasonDto[];
+}
+
 export interface ClanActivityStatsItemDto {
   /**
    * The start of the hour or day.
@@ -4888,6 +4900,20 @@ export type GetClanDonationsData = ClanDonationsDto;
 
 export type GetClanDonationsError = ErrorResponseDto;
 
+export interface GetClanDonationSeasonsParams {
+  /**
+   * @min 1
+   * @max 18
+   * @default 12
+   */
+  limit?: number;
+  clanTag: string;
+}
+
+export type GetClanDonationSeasonsData = ClanDonationSeasonsDto;
+
+export type GetClanDonationSeasonsError = ErrorResponseDto;
+
 export interface GetClanActivityStatsParams {
   /**
    * @min 1
@@ -7089,6 +7115,33 @@ export namespace Clans {
     export type RequestBody = never;
     export type RequestHeaders = {};
     export type ResponseBody = GetClanDonationsData;
+  }
+
+  /**
+   * @description Totals per player and season, former members included, newest season first.
+   * @tags Clans
+   * @name GetClanDonationSeasons
+   * @summary Get a clan's donations in each of the latest league seasons
+   * @request GET:/clans/{clanTag}/donations/seasons
+   * @secure
+   * @response `200` `GetClanDonationSeasonsData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetClanDonationSeasons {
+    export type RequestParams = {
+      clanTag: string;
+    };
+    export type RequestQuery = {
+      /**
+       * @min 1
+       * @max 18
+       * @default 12
+       */
+      limit?: number;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetClanDonationSeasonsData;
   }
 
   /**
@@ -12145,6 +12198,30 @@ export class Api<SecurityDataType extends unknown> {
     ) =>
       this.http.request<GetClanDonationsData, GetClanDonationsError>({
         path: `/clans/${clanTag}/donations`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
+     * @description Totals per player and season, former members included, newest season first.
+     *
+     * @tags Clans
+     * @name GetClanDonationSeasons
+     * @summary Get a clan's donations in each of the latest league seasons
+     * @request GET:/clans/{clanTag}/donations/seasons
+     * @secure
+     * @response `200` `GetClanDonationSeasonsData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getClanDonationSeasons: (
+      { clanTag, ...query }: GetClanDonationSeasonsParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetClanDonationSeasonsData, GetClanDonationSeasonsError>({
+        path: `/clans/${clanTag}/donations/seasons`,
         method: "GET",
         query: query,
         secure: true,

@@ -2,12 +2,12 @@ import { Collections } from '@app/constants';
 import { achievements, PlayerSeasonsEntity, SheetType } from '@app/entities';
 import { APIClan, APIClanMember } from 'clashofclans.js';
 import { CommandInteraction } from 'discord.js';
-import { sum } from 'radash';
 import { Command } from '../../lib/handlers.js';
 import { CreateGoogleSheet } from '../../struct/google.js';
 import { getExportComponents } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
 import { getPlayersClanGamesPoints, totalClanGamesPoints } from '../../helper/clan-games.helper.js';
+import { getClanDonations } from '../../helper/donations.helper.js';
 
 export default class ExportSeason extends Command {
   public constructor() {
@@ -27,7 +27,6 @@ export default class ExportSeason extends Command {
     if (!clans) return;
 
     const season = args.season ?? Season.leagueId;
-    const _clanTags = clans.map((clan) => clan.tag);
     const _clans = await this.client.coc._getClans(clans);
 
     const _membersMap = new Map<string, string>();
@@ -40,11 +39,15 @@ export default class ExportSeason extends Command {
       _members.push(...clan.memberList.map((mem) => ({ ...mem, clanTag: clan.tag })));
     }
 
-    const members = (
-      await Promise.all(
+    const { startTime, endTime } = Season.getLeagueSeasonById(season);
+    const [members, donations] = await Promise.all([
+      Promise.all(
         _clans.map((clan) => this.aggregationQuery(clan, season, !!args.include_past_members))
-      )
-    ).flat();
+      ).then((clans) => clans.flat()),
+      Promise.all(_clans.map((clan) => getClanDonations(clan.tag, startTime, endTime)))
+    ]);
+    const donationsIn = (clanTag: string, tag: string) =>
+      donations[_clans.findIndex((clan) => clan.tag === clanTag)]?.get(tag);
 
     const clanGames = totalClanGamesPoints(
       await getPlayersClanGamesPoints(
@@ -124,14 +127,10 @@ export default class ExportSeason extends Command {
           m.displayName,
           m.username,
           m.userId,
-          _membersMap.get(m.tag) === m.clanTag ? m.clans?.[m.clanTag]?.name : '',
+          _membersMap.get(m.tag) === m.clanTag ? m.clanName : '',
           m.townHallLevel,
-          sum(Object.values(m.clans ?? {}), (clan) =>
-            _clanTags.includes(clan.tag) ? clan.donations.total : 0
-          ),
-          sum(Object.values(m.clans ?? {}), (clan) =>
-            _clanTags.includes(clan.tag) ? clan.donationsReceived.total : 0
-          ),
+          donationsIn(m.clanTag, m.tag)?.donations ?? 0,
+          donationsIn(m.clanTag, m.tag)?.donationsReceived ?? 0,
           m.attackWins,
           m.versusBattleWins.current - m.versusBattleWins.initial,
           m.trophies.current - m.trophies.initial,
@@ -189,10 +188,8 @@ export default class ExportSeason extends Command {
         {
           $set: {
             score: `$lastSeen.seasons.${Util.activityMonthOf(seasonId)}`,
-            clans: {
-              [clan.tag]: `$clans.${clan.tag}`
-            },
-            clanTag: clan.tag
+            clanTag: clan.tag,
+            clanName: clan.name
           }
         },
         {
@@ -204,7 +201,7 @@ export default class ExportSeason extends Command {
           $limit: 150
         },
         {
-          $unset: 'lastSeen'
+          $unset: ['lastSeen', 'clans']
         }
       ]);
 
@@ -215,6 +212,7 @@ export default class ExportSeason extends Command {
 type PlayerSeasonModelAggregated = PlayerSeasonsEntity & {
   score?: number;
   clanTag: string;
+  clanName: string;
   displayName?: string;
   username?: string;
   userId?: string;
