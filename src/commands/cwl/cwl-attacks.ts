@@ -15,7 +15,6 @@ import moment from 'moment';
 import { Args, Command } from '../../lib/handlers.js';
 import { ClanWarLeagueGroupAggregated } from '../../struct/clash-client.js';
 import { EMOJIS, RED_NUMBERS, WAR_STAR_COMBINATIONS, WHITE_NUMBERS } from '../../util/emojis.js';
-import { Util } from '../../util/toolkit.js';
 
 const stars: Record<string, string> = {
   0: '☆☆☆',
@@ -69,29 +68,12 @@ export default class CWLAttacksCommand extends Command {
       );
     }
 
-    // The requested season is the live one when it matches the API season within a few days (the
-    // CWL season date isn't perfectly predictable); otherwise it's a past/archived season. Prefer
-    // the live body for the current season (works even before the tracker stores it).
-    const isLiveSeason =
-      !args.season || Util.estimateCwlSeasonIds(args.season).includes(body.season);
-    const entityLike = args.season && res.ok && !isLiveSeason ? group : res.ok ? body : group;
-    const isApiData = isLiveSeason;
-
-    if ((!res.ok && !group) || !entityLike) {
-      return interaction.editReply(
-        this.i18n('command.cwl.not_in_season', {
-          lng: interaction.locale,
-          clan: `${clan.name} (${clan.tag})`
-        })
-      );
-    }
-
-    const aggregated = await this.client.coc.aggregateClanWarLeague(
+    const aggregated = await this.client.coc.resolveClanWarLeague(
       clan.tag,
-      { ...entityLike, leagues: group?.leagues ?? {} },
-      isApiData
+      { body, res },
+      group,
+      args.season
     );
-
     if (!aggregated) {
       return interaction.editReply(
         this.i18n('command.cwl.not_in_season', {
