@@ -448,6 +448,11 @@ export interface CreateLinkInputDto {
   apiToken: string | null;
 }
 
+export interface ScheduleGlobalSweepsInputDto {
+  clanTags: string[];
+  playerTag?: string;
+}
+
 export interface ResultOkDto {
   message: string;
 }
@@ -5192,6 +5197,10 @@ export interface GetClanDonationSeasonsParams {
 export type GetClanDonationSeasonsData = ClanDonationSeasonsDto;
 
 export type GetClanDonationSeasonsError = ErrorResponseDto;
+
+export type ScheduleGlobalSweepsData = ResultOkDto;
+
+export type ScheduleGlobalSweepsError = ErrorResponseDto;
 
 export interface GetClanActivityStatsParams {
   /**
@@ -17687,6 +17696,32 @@ export class Api<SecurityDataType extends unknown> {
         path: `/exports/members`,
         method: "POST",
         body: data,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+  };
+  global = {
+    /**
+     * @description With playerTag, a clan becomes due only when its saved roster lacks the player. Unknown clans are scheduled.
+     *
+     * @tags Internal
+     * @name ScheduleGlobalSweeps
+     * @summary Pull clans forward in the global sweep
+     * @request POST:/global/sweeps
+     * @secure
+     * @response `201` `ScheduleGlobalSweepsData`
+     * @response `500` `ErrorResponseDto`
+     */
+    scheduleGlobalSweeps: (
+      data: ScheduleGlobalSweepsInputDto,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<ScheduleGlobalSweepsData, ScheduleGlobalSweepsError>({
+        path: `/global/sweeps`,
+        method: "POST",
+        body: data,
+        secure: true,
         type: ContentType.Json,
         format: "json",
         ...params,
