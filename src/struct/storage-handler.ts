@@ -7,7 +7,6 @@ import {
   ClanWarSchedulersEntity,
   PlayerLinksEntity
 } from '@app/entities';
-import { APIClanWarLeagueGroup } from 'clashofclans.js';
 import {
   ButtonInteraction,
   CommandInteraction,
@@ -18,10 +17,9 @@ import {
   TextChannel
 } from 'discord.js';
 import { Collection, ObjectId, WithId } from 'mongodb';
-import { createHash } from 'node:crypto';
-import { cluster, unique } from 'radash';
+import { unique } from 'radash';
 import { i18n } from '../util/i18n.js';
-import { Season, Util } from '../util/toolkit.js';
+import { Util } from '../util/toolkit.js';
 import { Client } from './client.js';
 import { scheduleClanSweeps } from './player-sync.js';
 
@@ -420,161 +418,6 @@ export class StorageHandler {
     return group;
   }
 
-  private md5(id: string) {
-    return createHash('md5').update(id).digest('hex');
-  }
-
-  // unused
-  public async pushWarTags(tag: string, body: APIClanWarLeagueGroup) {
-    const rounds = body.rounds.filter((r) => !r.warTags.includes('#0'));
-    if (rounds.length !== body.clans.length - 1) return null;
-
-    const data = await this.client.db
-      .collection(Collections.CWL_GROUPS)
-      .findOne({ 'clans.tag': tag }, { sort: { _id: -1 } });
-    if (data?.season === Season.monthId) return null;
-    if (data && new Date().getMonth() <= new Date(data.season as string).getMonth()) return null;
-
-    const warTags = body.clans.reduce<{ [key: string]: string[] }>((pre, clan) => {
-      pre[clan.tag] = [];
-      return pre;
-    }, {});
-
-    for (const round of rounds) {
-      for (const warTag of round.warTags) {
-        const { body: data, res } = await this.client.coc.getClanWarLeagueRound(warTag);
-        if (!res.ok) continue;
-        if (!warTags[data.clan.tag].includes(warTag)) warTags[data.clan.tag]!.push(warTag);
-        if (!warTags[data.opponent.tag].includes(warTag)) warTags[data.opponent.tag]!.push(warTag);
-      }
-    }
-
-    // return this.pushToDB(tag, body.clans, warTags, rounds, body.season);
-  }
-
-  // unused
-  private async pushToDB(
-    clanTag: string,
-    clans: { tag: string; name: string }[],
-    warTags: any,
-    rounds: any[],
-    season: string
-  ) {
-    const uid = this.md5(
-      `${season}-${clans
-        .map((clan) => clan.tag)
-        .sort((a, b) => a.localeCompare(b))
-        .join('-')}`
-    );
-
-    const result = await this.leagueIds(clanTag, season);
-    if (!result) return null;
-
-    const { leagues, clans: _clans } = result;
-    if (clans.length !== _clans.length) return null;
-
-    return this.client.db.collection(Collections.CWL_GROUPS).updateOne(
-      { uid },
-      {
-        $set: {
-          warTags,
-          rounds
-        },
-        $setOnInsert: {
-          uid,
-          season,
-          id: await this.uuid(),
-          clans: clans.map((clan) => ({
-            tag: clan.tag,
-            name: clan.name,
-            leagueId: leagues[clan.tag]
-          })),
-          leagues,
-          createdAt: new Date()
-        }
-      },
-      { upsert: true }
-    );
-  }
-
-  public async restoreLeagueGroup(clanTag: string, season: string) {
-    const result = await this.leagueIds(clanTag, season);
-    if (!result) return null;
-
-    const { leagues, clans, warTags, rounds } = result;
-
-    const uid = this.md5(
-      `${season}-${clans
-        .map((clan) => clan.tag)
-        .sort((a, b) => a.localeCompare(b))
-        .join('-')}`
-    );
-
-    return this.client.db.collection(Collections.CWL_GROUPS).updateOne(
-      { uid },
-      {
-        $setOnInsert: {
-          uid,
-          season,
-          id: await this.uuid(),
-          clans: clans.map((clan) => ({
-            name: clan.name,
-            tag: clan.tag,
-            leagueId: leagues[clan.tag]
-          })),
-          leagues,
-          warTags,
-          rounds,
-          isDelayed: true,
-          createdAt: new Date()
-        }
-      },
-      { upsert: true }
-    );
-  }
-
-  private async leagueIds(clanTag: string, seasonId: string) {
-    const group = await this.client.coc.getDataFromArchive(clanTag, seasonId);
-    if (!group) return null;
-
-    const leagues: Record<string, number> = {};
-    for (const clan of group.clans) {
-      const res = await fetch(
-        `https://clan-war-league-api-production.up.railway.app/clans/${encodeURIComponent(clan.tag)}/cwl/seasons`
-      );
-      const seasons = (await res.json()) as { leagueId: string; seasonId: string }[];
-      const season = seasons.find((season) => season.seasonId === seasonId);
-      if (!season?.leagueId) continue;
-      leagues[clan.tag] = Number(season.leagueId);
-    }
-    Object.assign(
-      Object.fromEntries(group.clans.map((clan) => [clan.tag, group.leagueId])),
-      leagues
-    );
-
-    const rounds: { warTags: string[] }[] = [];
-    for (const _rounds of cluster(group.wars, 4)) {
-      const warTags = _rounds.map((round) => round.warTag);
-      rounds.push({ warTags });
-    }
-
-    const warTags: Record<string, string[]> = {};
-    for (const round of group.wars) {
-      warTags[round.clan.tag] ??= [];
-      warTags[round.opponent.tag] ??= [];
-
-      warTags[round.clan.tag].push(round.warTag);
-      warTags[round.opponent.tag].push(round.warTag);
-    }
-
-    const clans = group.clans.map((clan) => ({
-      name: clan.name,
-      tag: clan.tag,
-      leagueId: leagues[clan.tag]
-    }));
-    return { clans, leagues, rounds, warTags, season: seasonId };
-  }
-
   public async makeAutoBoard({
     channelId,
     guild,
@@ -685,15 +528,5 @@ export class StorageHandler {
     }
 
     return conflicts;
-  }
-
-  private async uuid() {
-    const cursor = this.client.db
-      .collection(Collections.CWL_GROUPS)
-      .find()
-      .sort({ id: -1 })
-      .limit(1);
-    const uuid: number = (await cursor.next())?.id ?? 0;
-    return uuid + 1;
   }
 }
