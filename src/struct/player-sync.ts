@@ -1,26 +1,40 @@
 import { Collections, LEGEND_LEAGUE_ID, UNRANKED_TIER_ID } from '@app/constants';
-import { GlobalPlayersEntity, PlayersEntity } from '@app/entities';
+import { PlayersEntity } from '@app/entities';
 import { APIPlayer } from 'clashofclans.js';
 import moment from 'moment';
-import { Db } from 'mongodb';
+import { AnyBulkWriteOperation, Db, Document, Filter } from 'mongodb';
 import { api, encode } from '../api/axios.js';
 import { Client } from './client.js';
 
 const NO_CLAN_TAG = '#00000';
+const SWEEPS = 'global_clan_sweeps';
 
-// Unswept clans are seeded the way radar seeds them; swept ones become due now.
+// The sweep store rejects $min when an upsert inserts, so pulling a clan forward is
+// two ops: due now if it exists (and matches), seeded as due now if it doesn't.
+function sweepNowOps(
+  tag: string,
+  now: Date,
+  filter: Filter<Document> = {}
+): AnyBulkWriteOperation[] {
+  return [
+    { updateOne: { filter: { ...filter, tag }, update: { $min: { nextSweepAt: now } } } },
+    {
+      updateOne: {
+        filter: { tag },
+        update: { $setOnInsert: { nextSweepAt: now, unchangedSweeps: 0 } },
+        upsert: true
+      }
+    }
+  ];
+}
+
 export async function scheduleClanSweeps(globalDb: Db, clanTags: (string | undefined)[]) {
   const tags = [...new Set(clanTags)].filter((tag): tag is string => !!tag && tag !== NO_CLAN_TAG);
   if (!tags.length) return;
 
-  await globalDb.collection('global_clan_sweeps').bulkWrite(
-    tags.map((tag) => ({
-      updateOne: {
-        filter: { tag },
-        update: { $min: { nextSweepAt: new Date() }, $setOnInsert: { unchangedSweeps: 0 } },
-        upsert: true
-      }
-    })),
+  const now = new Date();
+  await globalDb.collection(SWEEPS).bulkWrite(
+    tags.flatMap((tag) => sweepNowOps(tag, now)),
     { ordered: false }
   );
 }
@@ -28,16 +42,17 @@ export async function scheduleClanSweeps(globalDb: Db, clanTags: (string | undef
 export class PlayerSync {
   public constructor(private readonly client: Client) {}
 
-  // Radar's sweep owns global players and history. A lookup only pulls the
-  // player's old and new clans forward so the sweep records the move soon.
+  // Radar's sweep owns global players and history. A lookup only pulls the player's
+  // clan forward when its saved roster lacks them, so the sweep records the move soon.
   public async reSyncClanHistory(player: APIPlayer) {
-    const entity = await this.client.globalDb
-      .collection<GlobalPlayersEntity>('global_players')
-      .findOne({ tag: player.tag }, { projection: { clanTag: 1 } });
+    const clanTag = player.clan?.tag;
+    if (!clanTag) return;
 
-    if (entity && entity.clanTag === (player.clan?.tag ?? NO_CLAN_TAG)) return;
-
-    await scheduleClanSweeps(this.client.globalDb, [player.clan?.tag, entity?.clanTag]);
+    await this.client.globalDb
+      .collection(SWEEPS)
+      .bulkWrite(sweepNowOps(clanTag, new Date(), { members: { $ne: player.tag } }), {
+        ordered: false
+      });
   }
 
   public async reSyncLegends(player: APIPlayer) {

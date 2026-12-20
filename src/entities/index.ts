@@ -19,7 +19,6 @@ export * from './cwl-groups.entity.js';
 export * from './feature-flags.entity.js';
 export * from './flag-alert-logs.entity.js';
 export * from './flags.entity.js';
-export * from './global-players.entity.js';
 export * from './google-sheets.entity.js';
 export * from './layouts.entity.js';
 export * from './patrons.entity.js';
