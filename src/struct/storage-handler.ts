@@ -18,10 +18,10 @@ import {
 } from 'discord.js';
 import { Collection, ObjectId, WithId } from 'mongodb';
 import { unique } from 'radash';
+import { scheduleGlobalSweeps } from '../helper/global.helper.js';
 import { i18n } from '../util/i18n.js';
 import { Util } from '../util/toolkit.js';
 import { Client } from './client.js';
-import { scheduleClanSweeps } from './player-sync.js';
 
 const defaultCategories = ['War', 'CWL', 'Farming', 'Esports', 'Events'];
 
@@ -260,7 +260,7 @@ export class StorageHandler {
     );
 
     // global tracking must not block linking a clan
-    await scheduleClanSweeps(this.client.globalDb, [data.tag]).catch(() => null);
+    await scheduleGlobalSweeps([data.tag]);
 
     return clan!._id.toHexString();
   }

@@ -181,7 +181,6 @@ src/
 | `DISCORD_TOKEN` | Bot authentication token |
 | `OWNER` | Owner Discord user ID |
 | `MONGODB_URL` | Main MongoDB connection string |
-| `GLOBAL_MONGODB_URL` | Global tracking MongoDB connection string |
 | `REDIS_URL` | Redis connection string |
 | `CLASH_OF_CLANS_API_KEYS` | Comma-separated Clash of Clans API keys |
 

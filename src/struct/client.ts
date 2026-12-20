@@ -12,7 +12,7 @@ import {
   PermissionsString,
   User
 } from 'discord.js';
-import { Db, MongoClient } from 'mongodb';
+import { Db } from 'mongodb';
 import { nanoid } from 'nanoid';
 import { URL, fileURLToPath } from 'node:url';
 import { PostHog } from 'posthog-node';
@@ -34,7 +34,7 @@ import { GiveawayScheduler } from './giveaway-scheduler.js';
 import { ClashClient } from './clash-client.js';
 import { CommandsMap } from './commands-map.js';
 import { CustomBotManager } from './custom-bot-manager.js';
-import { MONGO_CLIENT_OPTIONS, mongoClient } from './database.js';
+import { mongoClient } from './database.js';
 import { GuildEventsHandler } from './guild-events-handler.js';
 import { RedisService } from './redis-service.js';
 import { Resolver } from './resolver.js';
@@ -63,7 +63,6 @@ export class Client extends DiscordClient<true> {
 
   public logger: Logger;
   public db!: Db;
-  public globalDb!: Db;
   public changeStreams!: ChangeStreamHub;
   public util: ClientUtil;
   public settings!: SettingsProvider;
@@ -249,12 +248,6 @@ export class Client extends DiscordClient<true> {
     await this.commandHandler.register();
     await this.listenerHandler.register();
     await this.inhibitorHandler.register();
-
-    const globalMongoClient = new MongoClient(
-      process.env.GLOBAL_MONGODB_URL!,
-      MONGO_CLIENT_OPTIONS
-    );
-    this.globalDb = globalMongoClient.db('global_tracking');
 
     await mongoClient
       .connect()
