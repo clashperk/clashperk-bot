@@ -12,7 +12,9 @@ import {
 } from 'clashofclans.js';
 import { getInfo } from 'discord-hybrid-sharding';
 import moment from 'moment';
+import { api, encode } from '../api/axios.js';
 import { isWinner } from '../helper/cwl.helper.js';
+import { Util } from '../util/toolkit.js';
 import { userAgent } from '../util/user-agent.js';
 import { Client } from './client.js';
 import { HotPlayerTracer } from './hot-player-tracer.js';
@@ -292,30 +294,61 @@ export class ClashClient extends RestManager {
     } satisfies ClanWarLeagueGroupAggregated;
   }
 
+  /**
+   * The clan's CWL season: the live group, else the stored one, else the war archive (which also
+   * has clans ClashPerk never stored). Without `season`, the archive is asked for this month's
+   * season, then last month's.
+   */
+  public async resolveClanWarLeague(
+    clanTag: string,
+    live: Awaited<ReturnType<ClashClient['getClanWarLeagueGroup']>>,
+    group: ClanWarLeagueGroupsEntity | null,
+    season?: string
+  ) {
+    const { body, res } = live;
+    const isLiveSeason = !season || Util.estimateCwlSeasonIds(season).includes(body.season);
+    const entityLike = season && res.ok && !isLiveSeason ? group : res.ok ? body : group;
+    if (entityLike) {
+      const aggregated = await this.aggregateClanWarLeague(
+        clanTag,
+        { ...entityLike, leagues: group?.leagues ?? {} },
+        isLiveSeason
+      );
+      if (aggregated) return aggregated;
+    }
+    const month = moment.utc();
+    const seasons = season
+      ? [season]
+      : [month.format('YYYY-MM'), month.subtract(1, 'month').format('YYYY-MM')];
+    for (const id of seasons) {
+      const archived = await this.getDataFromArchive(clanTag, id);
+      if (archived) return archived;
+    }
+    return null;
+  }
+
+  /** A past season from the API's war archive route; null when nothing has it. */
   public async getDataFromArchive(
     clanTag: string,
     season: string,
     group?: ClanWarLeagueGroupsEntity
-  ) {
-    const res = await fetch(
-      `https://clan-war-league-api-production.up.railway.app/clans/${encodeURIComponent(clanTag)}/cwl/seasons/${season}`,
-      {
-        headers: {
-          'x-api-key': process.env.INTERNAL_API_KEY!,
-          'Content-Type': 'application/json'
-        },
-        method: 'POST',
-        body: JSON.stringify(group ?? {})
-      }
-    );
-    if (!res.ok) return null;
+  ): Promise<ClanWarLeagueGroupExtended | null> {
+    const data = await api.wars
+      .getClanWarLeagueSeason({ clanTag: encode(clanTag), season })
+      .then((res) => res.data)
+      .catch(() => null);
+    if (!data) return null;
 
-    const data = (await res.json()) as unknown as ClanWarLeagueGroupExtended;
-
-    data.leagues = group?.leagues ?? {};
-    data.fromArchive = true;
-
-    return data;
+    const leagueId = data.leagueId ?? 0;
+    return {
+      season: data.season,
+      rounds: data.rounds.length,
+      clans: data.clans.map(({ name, tag }) => ({ name, tag })),
+      wars: data.wars,
+      leagueId,
+      leagues: group?.leagues ?? Object.fromEntries(data.clans.map((clan) => [clan.tag, leagueId])),
+      fromArchive: true
+    };
   }
 
   public getPreviousBestAttack(

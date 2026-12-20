@@ -40,6 +40,27 @@ export enum SubscriptionProvider {
   MANUAL = "manual",
 }
 
+export enum BotUsageInterval {
+  Day = "day",
+  Week = "week",
+  Month = "month",
+}
+
+export enum SortOrder {
+  Asc = "asc",
+  Desc = "desc",
+}
+
+export enum BotCommandSort {
+  CommandId = "commandId",
+  PeopleCount = "peopleCount",
+  ServerCount = "serverCount",
+  UseCount = "useCount",
+  UsesPerPerson = "usesPerPerson",
+  SlashShare = "slashShare",
+  PeopleChange = "peopleChange",
+}
+
 export enum RaidAttacksLeft {
   One = 1,
   Two = 2,
@@ -515,6 +536,37 @@ export interface ClanActivityDto {
   items: ClanActivityItemDto[];
 }
 
+export interface ClanGamesPointsDto {
+  /**
+   * When the player reached 4,000 points while in this clan.
+   * @format date-time
+   */
+  completedAt: string | null;
+  /**
+   * When the player reached the season's max while in this clan.
+   * @format date-time
+   */
+  maxedAt: string | null;
+  season: string;
+  clanTag: string;
+  /** The clan's latest known name, else its tag. */
+  clanName: string;
+  tag: string;
+  name: string;
+  /** Points the player earned in this clan. */
+  points: number;
+  /**
+   * The latest points recorded.
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+export interface ClanGamesPointsListDto {
+  /** One per season, clan and player. */
+  items: ClanGamesPointsDto[];
+}
+
 export interface LocationDto {
   localizedName?: string;
   id: number;
@@ -916,6 +968,46 @@ export interface ClanLinksDto {
   memberList: ClanLinkedMemberDto[];
 }
 
+export interface PlayerSeasonCountersDto {
+  /** The league season's start date, `YYYY-MM-DD`. */
+  season: string;
+  tag: string;
+  name: string;
+  townHallLevel: number;
+  builderHallLevel: number;
+  /** 0 for seasons copied from before the season counters began. */
+  leagueId: number;
+  /** At the season's last fetch. */
+  trophies: number;
+  builderTrophies: number;
+  /** Summed over the season's ranked weeks. */
+  attackWins: number;
+  defenseWins: number;
+  builderWins: number;
+  warStars: number;
+  cwlStars: number;
+  capitalGold: number;
+  capitalLoot: number;
+  goldLoot: number;
+  elixirLoot: number;
+  darkElixirLoot: number;
+  troopsDonated: number;
+  spellsDonated: number;
+  siegesDonated: number;
+  clanGamesPoints: number;
+  /** The tracked clans the player was seen in. */
+  clanTags: string[];
+  /**
+   * The season's last fetch.
+   * @format date-time
+   */
+  updatedAt: string;
+}
+
+export interface PlayerSeasonCountersItemsDto {
+  items: PlayerSeasonCountersDto[];
+}
+
 export interface PlayerClanDto {
   tag: string;
   name: string;
@@ -1199,6 +1291,38 @@ export interface PlayerCapitalContributionsDto {
   items: PlayerCapitalContributionWeekDto[];
 }
 
+export interface PlayerClanGamesClanDto {
+  tag: string;
+  name: string;
+  /** Points the player earned in this clan. */
+  points: number;
+}
+
+export interface PlayerClanGamesSeasonDto {
+  /**
+   * When the player reached the 4,000 points that unlock their rewards.
+   * @format date-time
+   */
+  completedAt: string | null;
+  /**
+   * When the player reached `maxPoints`.
+   * @format date-time
+   */
+  maxedAt: string | null;
+  season: string;
+  /** Most points a player could earn that season: 10,000 since December 2025, 4,000 before. */
+  maxPoints: number;
+  /** Points across every clan, not capped. */
+  points: number;
+  /** Most points first. */
+  clans: PlayerClanGamesClanDto[];
+}
+
+export interface PlayerClanGamesDto {
+  /** Seasons with points, newest first. */
+  items: PlayerClanGamesSeasonDto[];
+}
+
 export interface BattleLogLeaderboardInputDto {
   /**
    * The league season's start date. A legacy `YYYY-MM` season id is still accepted.
@@ -1215,12 +1339,12 @@ export interface GlobalClanEntity {
 }
 
 export interface GlobalClanHistoryEntity {
-  clan: GlobalClanEntity;
   playerTag: string;
   /** @format date-time */
   firstSeen: string;
   /** @format date-time */
   lastSeen: string;
+  clan: GlobalClanEntity;
 }
 
 export interface ClanHistoryItemsDto {
@@ -1304,6 +1428,17 @@ export interface AggregateClanWarLeagueHistoryDto {
 
 export interface AggregateClanWarLeagueHistoryItemsDto {
   items: AggregateClanWarLeagueHistoryDto[];
+}
+
+export interface ScheduleClanSweepsInputDto {
+  /**
+   * Clans to sweep next. `#00000` (no clan) is ignored.
+   * @maxItems 10
+   * @minItems 1
+   */
+  clanTags: string[];
+  /** A player just seen in these clans: a tracked clan whose last roster has them isn't swept early. */
+  playerTag?: string;
 }
 
 export interface ThresholdsDto {
@@ -1697,6 +1832,45 @@ export interface ClanWarLeagueSeasonDto {
 export interface ClanWarLeagueSeasonsDto {
   /** Newest season first. */
   items: ClanWarLeagueSeasonDto[];
+}
+
+export interface ArchivedClanMemberDto {
+  tag: string;
+  name: string;
+  townHallLevel: number;
+}
+
+export interface ArchivedClanDto {
+  tag: string;
+  name: string;
+  clanLevel: number;
+  badgeUrls: ClanBadge;
+  members: ArchivedClanMemberDto[];
+}
+
+export interface ArchivedWarDto {
+  state: "notInWar" | "preparation" | "inWar" | "warEnded";
+  teamSize: number;
+  clan: WarClanDto;
+  opponent: WarClanDto;
+  battleModifier?: "none" | "hardMode";
+  warTag: string;
+  preparationStartTime: string;
+  startTime: string;
+  endTime: string;
+  attacksPerMember?: number;
+}
+
+export interface ClanWarLeagueArchiveDto {
+  /** The league the whole group played in. */
+  leagueId: number | null;
+  /** Where the season came from: ClashPerk's own capture, the history source, or the old archive. */
+  source: "capture" | "external" | "migrated";
+  /** The game's season id for the group, e.g. "2026-11-02". */
+  season: string;
+  clans: ArchivedClanDto[];
+  rounds: ClanWarLeagueRound[];
+  wars: ArchivedWarDto[];
 }
 
 export interface ClanWarStatsDto {
@@ -3265,12 +3439,19 @@ export interface FlagAuthorDto {
   displayName: string;
 }
 
+export interface FlagSourceClanDto {
+  tag: string;
+  name: string;
+}
+
 export interface FlagSourceDto {
   trigger: FlagRuleTrigger;
   ruleId: string;
   eventId: string;
   /** The opponent for wars, null for raid weekends and Clan Games. */
   eventName: string | null;
+  /** The server's clan in the event. Null on flags added before clans were recorded. */
+  clan: FlagSourceClanDto | null;
   /** Missed attacks for war rules, attacks made for raid rules, points for Clan Games. */
   value: number;
 }
@@ -3327,6 +3508,25 @@ export interface FlagInput {
   expiresInDays?: number | null;
   /**
    * Strike points, 1 to 100; defaults to 1. The bot stores it for bans too.
+   * @min 1
+   * @max 100
+   */
+  flagImpact?: number;
+}
+
+export interface FlagUpdateInput {
+  /**
+   * @minLength 1
+   * @maxLength 256
+   */
+  reason?: string;
+  /**
+   * Days from now. Null for a flag that never expires, left out to keep the expiry.
+   * @min 1
+   * @max 36500
+   */
+  expiresInDays?: number | null;
+  /**
    * @min 1
    * @max 100
    */
@@ -3429,6 +3629,21 @@ export interface ServerLogChannelDto {
   missingPermissions: string[];
 }
 
+export interface StrikePingDto {
+  roleId: string;
+  points: number;
+}
+
+export interface NewFlagsLogDto {
+  channelId: string;
+  /** Null when the bot can't see the channel any more. */
+  channelName: string | null;
+  /** Permissions `/debug` checks that ClashPerk lacks in the channel, e.g. `Send Messages`. */
+  missingPermissions: string[];
+  /** Pinged once when a player's active strike points reach `points`. */
+  strikePing: StrikePingDto | null;
+}
+
 export interface WelcomeLogDto {
   channelId: string;
   /** Null when the bot can't see the channel any more. */
@@ -3446,7 +3661,7 @@ export interface ServerLogsDto {
   flagAlert: FlagAlertLogDto | null;
   rosterChangelog: ServerLogChannelDto | null;
   /** Every new ban or strike, one message per event or batch, mentioning the players. */
-  newFlags: ServerLogChannelDto | null;
+  newFlags: NewFlagsLogDto | null;
   maintenance: ServerLogChannelDto | null;
   welcome: WelcomeLogDto | null;
 }
@@ -3470,6 +3685,26 @@ export interface ServerLogChannelInput {
   channelId: string;
   /** From Discord's `webhook.incoming` sign-in; without one, a known webhook in the channel is reused. */
   webhook?: ReminderWebhookInput;
+}
+
+export interface StrikePingInput {
+  /** @pattern ^\d{17,20}$ */
+  roleId: string;
+  /**
+   * Active strike points a player reaches to ping the role.
+   * @min 1
+   * @max 1000
+   */
+  points: number;
+}
+
+export interface NewFlagsLogInput {
+  /** @pattern ^\d{17,20}$ */
+  channelId: string;
+  /** From Discord's `webhook.incoming` sign-in; without one, a known webhook in the channel is reused. */
+  webhook?: ReminderWebhookInput;
+  /** Null or left out for no ping. */
+  strikePing?: StrikePingInput | null;
 }
 
 export interface MaintenanceLogInput {
@@ -4524,20 +4759,107 @@ export interface BotDayDto {
   serversLeft: number;
 }
 
-export interface BotCommandUsesDto {
-  command: string;
-  uses: number;
-}
-
 export interface BotOverviewDto {
   servers: number;
   clans: number;
   players: number;
   commandsUsed: number;
-  /** The last 30 days, oldest first, today included. */
+  /** The last 90 days, oldest first, today included. */
   days: BotDayDto[];
-  /** The most used commands over the last 7 days. */
-  topCommands: BotCommandUsesDto[];
+}
+
+export interface BotServerCommandsDto {
+  median: number;
+  /** The least a server in the busiest 10% ran. */
+  top10Percent: number;
+  /** The least a server in the busiest 1% ran. */
+  top1Percent: number;
+}
+
+export interface BotActiveDayDto {
+  /** YYYY-MM-DD, the bot's day (UTC+5:30). */
+  date: string;
+  peopleCount: number;
+  serverCount: number;
+}
+
+export interface BotHourDto {
+  /** 0 to 23, India time. */
+  hour: number;
+  commandCount: number;
+}
+
+export interface BotActivityDto {
+  /** People who ran a command in the last 7 days. */
+  peopleCount: number;
+  previousPeopleCount: number;
+  /** People whose first command was in the last 7 days. */
+  newPeopleCount: number;
+  previousNewPeopleCount: number;
+  /** Of the 7 days before's people, those who ran a command again in the last 7 days. */
+  returningPeopleCount: number;
+  monthlyPeopleCount: number;
+  serverCount: number;
+  previousServerCount: number;
+  slashCommandCount: number;
+  componentCount: number;
+  userInstallCount: number;
+  /** Commands each server ran in the last 7 days. */
+  commandsPerServer: BotServerCommandsDto;
+  /** The last 90 full days, oldest first. */
+  days: BotActiveDayDto[];
+  /** The last 7 days by hour of day. */
+  hours: BotHourDto[];
+}
+
+export interface BotCommandStatsDto {
+  commandId: string;
+  peopleCount: number;
+  /** People in the same span before. */
+  previousPeopleCount: number;
+  serverCount: number;
+  useCount: number;
+  /** Uses that were slash commands. The rest are button and menu clicks. */
+  slashCommandCount: number;
+}
+
+export interface BotCommandItemsDto {
+  items: BotCommandStatsDto[];
+  /** Commands that qualified for this sort, before the limit. */
+  totalCount: number;
+}
+
+export interface BotCommandMoverDto {
+  commandId: string;
+  peopleCount: number;
+  previousPeopleCount: number;
+}
+
+export interface BotCommandMoversDto {
+  /** Biggest gains in people, largest first. */
+  growing: BotCommandMoverDto[];
+  /** Biggest losses in people, largest first. */
+  shrinking: BotCommandMoverDto[];
+}
+
+export interface BotUsagePeriodDto {
+  /** YYYY-MM-DD, the period's first bot day. Weeks start on Monday. */
+  startDate: string;
+  commandCount: number;
+  /** Days counted so far, lower than the period's length only for the current one. */
+  dayCount: number;
+}
+
+export interface BotUsageTodayDto {
+  commandCount: number;
+  /** Yesterday's commands up to the same time of day. */
+  previousCommandCount: number;
+}
+
+export interface BotUsageDto {
+  /** Oldest first, the current period last. */
+  items: BotUsagePeriodDto[];
+  todaySoFar: BotUsageTodayDto;
 }
 
 export interface BetaGuildDto {
@@ -4715,69 +5037,6 @@ export interface MessageOkDto {
   message: string;
 }
 
-export interface ClanGamesPointsDto {
-  season: string;
-  clanTag: string;
-  /** The clan's latest known name, else its tag. */
-  clanName: string;
-  tag: string;
-  name: string;
-  /** Points the player earned in this clan. */
-  points: number;
-  /**
-   * When the player reached 4,000 points while in this clan.
-   * @format date-time
-   */
-  completedAt: string | null;
-  /**
-   * When the player reached the season's max while in this clan.
-   * @format date-time
-   */
-  maxedAt: string | null;
-  /**
-   * The latest points recorded.
-   * @format date-time
-   */
-  updatedAt: string;
-}
-
-export interface ClanGamesPointsListDto {
-  /** One per season, clan and player. */
-  items: ClanGamesPointsDto[];
-}
-
-export interface PlayerClanGamesClanDto {
-  tag: string;
-  name: string;
-  /** Points the player earned in this clan. */
-  points: number;
-}
-
-export interface PlayerClanGamesSeasonDto {
-  season: string;
-  /** Most points a player could earn that season: 10,000 since December 2025, 4,000 before. */
-  maxPoints: number;
-  /** Points across every clan, not capped. */
-  points: number;
-  /**
-   * When the player reached the 4,000 points that unlock their rewards.
-   * @format date-time
-   */
-  completedAt: string | null;
-  /**
-   * When the player reached `maxPoints`.
-   * @format date-time
-   */
-  maxedAt: string | null;
-  /** Most points first. */
-  clans: PlayerClanGamesClanDto[];
-}
-
-export interface PlayerClanGamesDto {
-  /** Seasons with points, newest first. */
-  items: PlayerClanGamesSeasonDto[];
-}
-
 export type LoginData = LoginOkDto;
 
 export type LoginError = ErrorResponseDto;
@@ -4865,6 +5124,26 @@ export type GetClanActivityError = ErrorResponseDto;
 export type GetClanActivityViaPostData = ClanActivityDto;
 
 export type GetClanActivityViaPostError = ErrorResponseDto;
+
+export interface GetClansClanGamesParams {
+  /**
+   * `YYYY-MM`; defaults to the latest Clan Games (last month's until the 20th).
+   * @pattern ^\d{4}-\d{2}$
+   * @example "2026-10"
+   */
+  season?: string;
+  /**
+   * Comma-separated, at most 100.
+   * @maxItems 100
+   * @minItems 1
+   * @example "#2PP,#8QU8J9LP"
+   */
+  clanTags: string;
+}
+
+export type GetClansClanGamesData = ClanGamesPointsListDto;
+
+export type GetClansClanGamesError = ErrorResponseDto;
 
 export interface GetClanParams {
   clanTag: string;
@@ -5054,6 +5333,60 @@ export type GetClanLinksData = ClanLinksDto;
 
 export type GetClanLinksError = ErrorResponseDto;
 
+export interface GetPlayersClanGamesParams {
+  /**
+   * `YYYY-MM`; defaults to the latest Clan Games (last month's until the 20th).
+   * @pattern ^\d{4}-\d{2}$
+   * @example "2026-10"
+   */
+  season?: string;
+  /**
+   * Comma-separated, at most 100.
+   * @maxItems 100
+   * @minItems 1
+   * @example "#2PP,#8QU8J9LP"
+   */
+  playerTags: string;
+  /**
+   * How many seasons, ending with `season`.
+   * @min 1
+   * @max 24
+   * @default 1
+   */
+  limit?: number;
+}
+
+export type GetPlayersClanGamesData = ClanGamesPointsListDto;
+
+export type GetPlayersClanGamesError = ErrorResponseDto;
+
+export interface GetPlayersSeasonCountersParams {
+  /**
+   * Comma-separated, at most 100.
+   * @maxItems 100
+   * @minItems 1
+   * @example "#2PP,#8QU8J9LP"
+   */
+  playerTags: string;
+  /**
+   * The latest league season to read, its start date. Defaults to the current one.
+   * @pattern ^\d{4}-\d{2}-\d{2}$
+   * @example "2026-11-30"
+   */
+  season?: string;
+  /**
+   * How many seasons, ending with `season`.
+   * @min 1
+   * @max 12
+   * @default 1
+   */
+  limit?: number;
+}
+
+export type GetPlayersSeasonCountersData = PlayerSeasonCountersItemsDto;
+
+export type GetPlayersSeasonCountersError = ErrorResponseDto;
+
 export interface GetPlayerParams {
   playerTag: string;
 }
@@ -5131,6 +5464,20 @@ export interface GetPlayerCapitalContributionsParams {
 export type GetPlayerCapitalContributionsData = PlayerCapitalContributionsDto;
 
 export type GetPlayerCapitalContributionsError = ErrorResponseDto;
+
+export interface GetPlayerClanGamesParams {
+  /**
+   * @min 1
+   * @max 24
+   * @default 12
+   */
+  limit?: number;
+  playerTag: string;
+}
+
+export type GetPlayerClanGamesData = PlayerClanGamesDto;
+
+export type GetPlayerClanGamesError = ErrorResponseDto;
 
 export interface GetPlayerDailyBattlesParams {
   playerTag: string;
@@ -5216,6 +5563,10 @@ export type GetPlayerClanWarLeagueTotalsData =
   AggregateClanWarLeagueHistoryItemsDto;
 
 export type GetPlayerClanWarLeagueTotalsError = ErrorResponseDto;
+
+export type ScheduleClanSweepsData = any;
+
+export type ScheduleClanSweepsError = ErrorResponseDto;
 
 export type GetLegendRankingThresholdsData = LegendRankingThresholdsDto;
 
@@ -5374,6 +5725,19 @@ export interface GetClanWarLeagueSeasonsParams {
 export type GetClanWarLeagueSeasonsData = ClanWarLeagueSeasonsDto;
 
 export type GetClanWarLeagueSeasonsError = ErrorResponseDto;
+
+export interface GetClanWarLeagueSeasonParams {
+  /**
+   * @pattern ^\d{4}-\d{2}(-\d{2})?$
+   * @example "2026-11"
+   */
+  season: string;
+  clanTag: string;
+}
+
+export type GetClanWarLeagueSeasonData = ClanWarLeagueArchiveDto;
+
+export type GetClanWarLeagueSeasonError = ErrorResponseDto;
 
 export interface GetClanMemberWarStatsParams {
   /**
@@ -6153,6 +6517,15 @@ export type CreateFlagsData = FlagDto[];
 
 export type CreateFlagsError = ErrorResponseDto;
 
+export interface UpdateFlagParams {
+  guildId: string;
+  flagId: string;
+}
+
+export type UpdateFlagData = FlagDto;
+
+export type UpdateFlagError = ErrorResponseDto;
+
 export interface DeleteFlagParams {
   guildId: string;
   flagId: string;
@@ -6683,63 +7056,6 @@ export type RevokeDeveloperData = DevelopersDto;
 
 export type RevokeDeveloperError = ErrorResponseDto;
 
-export interface GetClansClanGamesParams {
-  /**
-   * Comma-separated, at most 100.
-   * @example "#2PP,#8QU8J9LP"
-   */
-  clanTags: string;
-  /**
-   * `YYYY-MM`; defaults to the latest Clan Games (last month's until the 20th).
-   * @pattern ^\d{4}-\d{2}$
-   * @example "2026-10"
-   */
-  season?: string;
-}
-
-export type GetClansClanGamesData = ClanGamesPointsListDto;
-
-export type GetClansClanGamesError = ErrorResponseDto;
-
-export interface GetPlayersClanGamesParams {
-  /**
-   * Comma-separated, at most 100.
-   * @example "#2PP,#8QU8J9LP"
-   */
-  playerTags: string;
-  /**
-   * `YYYY-MM`; defaults to the latest Clan Games (last month's until the 20th).
-   * @pattern ^\d{4}-\d{2}$
-   * @example "2026-10"
-   */
-  season?: string;
-  /**
-   * How many seasons, ending with `season`.
-   * @min 1
-   * @max 24
-   * @default 1
-   */
-  limit?: number;
-}
-
-export type GetPlayersClanGamesData = ClanGamesPointsListDto;
-
-export type GetPlayersClanGamesError = ErrorResponseDto;
-
-export interface GetPlayerClanGamesParams {
-  /**
-   * @min 1
-   * @max 24
-   * @default 12
-   */
-  limit?: number;
-  playerTag: string;
-}
-
-export type GetPlayerClanGamesData = PlayerClanGamesDto;
-
-export type GetPlayerClanGamesError = ErrorResponseDto;
-
 export namespace Auth {
   /**
    * @description Returns an access token that works for 2 hours. After that, log in again to get a new one.<br/><br/>Send the token with every request in the `Authorization: Bearer <accessToken>` header.
@@ -6954,7 +7270,7 @@ export namespace Links {
    * No description
    * @tags Links
    * @name GetLinksByUserId
-   * @summary Get a Discord user's linked players
+   * @summary Get a Discord user's linked players · cached 30s, per user
    * @request GET:/links/{userId}
    * @secure
    * @response `200` `GetLinksByUserIdData`
@@ -7013,7 +7329,7 @@ export namespace Clans {
    * @description Shows Town Hall upgrades, members joining and leaving, and clan milestones, newest first.
    * @tags Clans
    * @name GetClanActivity
-   * @summary List recent activity in clans
+   * @summary List recent activity in clans · cached 5m
    * @request QUERY:/clans/activity
    * @secure
    * @response `200` `GetClanActivityData`
@@ -7031,7 +7347,7 @@ export namespace Clans {
    * @description Deprecated: send the same request with the `QUERY` method. This route is removed on 2026-11-25.
    * @tags Clans
    * @name GetClanActivityViaPost
-   * @summary List recent activity in clans
+   * @summary List recent activity in clans · cached 5m
    * @request POST:/clans/activity
    * @deprecated
    * @secure
@@ -7047,10 +7363,42 @@ export namespace Clans {
   }
 
   /**
+   * @description One row per clan and player, for the latest Clan Games unless a season is given.
+   * @tags Clans
+   * @name GetClansClanGames
+   * @summary Get several clans' Clan Games points · cached 5m
+   * @request GET:/clans/clan-games
+   * @secure
+   * @response `200` `GetClansClanGamesData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetClansClanGames {
+    export type RequestParams = {};
+    export type RequestQuery = {
+      /**
+       * `YYYY-MM`; defaults to the latest Clan Games (last month's until the 20th).
+       * @pattern ^\d{4}-\d{2}$
+       * @example "2026-10"
+       */
+      season?: string;
+      /**
+       * Comma-separated, at most 100.
+       * @maxItems 100
+       * @minItems 1
+       * @example "#2PP,#8QU8J9LP"
+       */
+      clanTags: string;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetClansClanGamesData;
+  }
+
+  /**
    * No description
    * @tags Clans
    * @name GetClan
-   * @summary Get a clan's profile
+   * @summary Get a clan's profile · cached 2m
    * @request GET:/clans/{clanTag}
    * @secure
    * @response `200` `GetClanData`
@@ -7070,7 +7418,7 @@ export namespace Clans {
    * @description Shows when each member was last active, and how active they've been over the last day and the last 30 days. Members ClashPerk hasn't seen yet are left out.
    * @tags Clans
    * @name GetClanLastSeen
-   * @summary Get last-seen times for a clan's members
+   * @summary Get last-seen times for a clan's members · cached 10m
    * @request GET:/clans/{clanTag}/lastseen
    * @secure
    * @response `200` `GetClanLastSeenData`
@@ -7090,7 +7438,7 @@ export namespace Clans {
    * @description Totals per player, former members included, most donations first. The range can be up to 200 days.
    * @tags Clans
    * @name GetClanDonations
-   * @summary Get a clan's donations in a time range
+   * @summary Get a clan's donations in a time range · cached 5m
    * @request GET:/clans/{clanTag}/donations
    * @secure
    * @response `200` `GetClanDonationsData`
@@ -7121,7 +7469,7 @@ export namespace Clans {
    * @description Totals per player and season, former members included, newest season first.
    * @tags Clans
    * @name GetClanDonationSeasons
-   * @summary Get a clan's donations in each of the latest league seasons
+   * @summary Get a clan's donations in each of the latest league seasons · cached 10m
    * @request GET:/clans/{clanTag}/donations/seasons
    * @secure
    * @response `200` `GetClanDonationSeasonsData`
@@ -7148,7 +7496,7 @@ export namespace Clans {
    * @description Active members per hour or day, their daily means, and joins and leaves.
    * @tags Clans
    * @name GetClanActivityStats
-   * @summary Get a clan's activity over the last days
+   * @summary Get a clan's activity over the last days · cached 5m
    * @request GET:/clans/{clanTag}/activity/stats
    * @secure
    * @response `200` `GetClanActivityStatsData`
@@ -7175,7 +7523,7 @@ export namespace Clans {
    * @description One item per current member, with joins and leaves of this clan only.
    * @tags Clans
    * @name GetClanMemberHistory
-   * @summary Get each member's joins, war preference changes and upgrades
+   * @summary Get each member's joins, war preference changes and upgrades · cached 5m
    * @request GET:/clans/{clanTag}/members/history
    * @secure
    * @response `200` `GetClanMemberHistoryData`
@@ -7195,7 +7543,7 @@ export namespace Clans {
    * No description
    * @tags Clans
    * @name GetClanRankedWeek
-   * @summary Get each member's ranked league and trophies for a week
+   * @summary Get each member's ranked league and trophies for a week · cached 5m
    * @request GET:/clans/{clanTag}/ranked
    * @secure
    * @response `200` `GetClanRankedWeekData`
@@ -7222,7 +7570,7 @@ export namespace Clans {
    * @description Covers members in Legend League, newest battle first. Battles show up a few minutes after they end.
    * @tags Clans
    * @name GetClanLegendBattles
-   * @summary List a clan's legend battles for one day
+   * @summary List a clan's legend battles for one day · cached 1m
    * @request GET:/clans/{clanTag}/legend-battles
    * @secure
    * @response `200` `GetClanLegendBattlesData`
@@ -7249,7 +7597,7 @@ export namespace Clans {
    * @description Covers members in Legend League. Members with no battles logged that day are left out.
    * @tags Clans
    * @name GetClanDailyLegendBattles
-   * @summary Get a clan's legend battle totals for one day
+   * @summary Get a clan's legend battle totals for one day · cached 2m
    * @request GET:/clans/{clanTag}/legend-battles/daily
    * @secure
    * @response `200` `GetClanDailyLegendBattlesData`
@@ -7276,7 +7624,7 @@ export namespace Clans {
    * @description Uses the current members. For a past season, each member's trophies are where they finished it.
    * @tags Clans
    * @name GetClanLegendLeaderboard
-   * @summary Rank a clan's members by Legend League trophies
+   * @summary Rank a clan's members by Legend League trophies · cached 10m
    * @request GET:/clans/{clanTag}/legend-battles/leaderboard
    * @secure
    * @response `200` `GetClanLegendLeaderboardData`
@@ -7303,7 +7651,7 @@ export namespace Clans {
    * @description Totals per raid week and player, for gold given to this clan. A raid week starts Friday 07:00 UTC and is named by that Friday. Up to 26 weeks.
    * @tags Clans
    * @name GetClanCapitalContributionWeeks
-   * @summary Get a clan's Capital Gold contributed per raid week
+   * @summary Get a clan's Capital Gold contributed per raid week · cached 5m
    * @request GET:/clans/{clanTag}/capital-contributions
    * @secure
    * @response `200` `GetClanCapitalContributionWeeksData`
@@ -7334,7 +7682,7 @@ export namespace Clans {
    * No description
    * @tags Clans
    * @name GetClanCapitalContributionLogs
-   * @summary List a clan's Capital Gold contributions from the last 7 days
+   * @summary List a clan's Capital Gold contributions from the last 7 days · cached 5m
    * @request GET:/clans/{clanTag}/capital-contributions/logs
    * @secure
    * @response `200` `GetClanCapitalContributionLogsData`
@@ -7354,7 +7702,7 @@ export namespace Clans {
    * No description
    * @tags Clans
    * @name GetClanCapitalRaids
-   * @summary List a clan's Capital raid weekends
+   * @summary List a clan's Capital raid weekends · cached 5m
    * @request GET:/clans/{clanTag}/capital-raids
    * @secure
    * @response `200` `GetClanCapitalRaidsData`
@@ -7381,7 +7729,7 @@ export namespace Clans {
    * No description
    * @tags Clans
    * @name GetClanGames
-   * @summary Get a clan's Clan Games points
+   * @summary Get a clan's Clan Games points · cached 5m
    * @request GET:/clans/{clanTag}/clan-games
    * @secure
    * @response `200` `GetClanGamesData`
@@ -7408,7 +7756,7 @@ export namespace Clans {
    * @description Also tells you which of these links you're allowed to remove.
    * @tags Clans
    * @name GetClanLinks
-   * @summary List a clan's members with their Discord links
+   * @summary List a clan's members with their Discord links · cached 30s, per user
    * @request GET:/clans/{clanTag}/links
    * @secure
    * @response `200` `GetClanLinksData`
@@ -7423,44 +7771,92 @@ export namespace Clans {
     export type RequestHeaders = {};
     export type ResponseBody = GetClanLinksData;
   }
+}
 
+export namespace Players {
   /**
-   * @description One row per clan and player, for the latest Clan Games unless a season is given.
-   * @tags Clans
-   * @name GetClansClanGames
-   * @summary Get several clans' Clan Games points
-   * @request GET:/clans/clan-games
+   * @description One row per season, clan and player, for the latest Clan Games unless a season is given.
+   * @tags Players
+   * @name GetPlayersClanGames
+   * @summary Get several players' Clan Games points · cached 5m
+   * @request GET:/players/clan-games
    * @secure
-   * @response `200` `GetClansClanGamesData`
+   * @response `200` `GetPlayersClanGamesData`
    * @response `500` `ErrorResponseDto`
    */
-  export namespace GetClansClanGames {
+  export namespace GetPlayersClanGames {
     export type RequestParams = {};
     export type RequestQuery = {
-      /**
-       * Comma-separated, at most 100.
-       * @example "#2PP,#8QU8J9LP"
-       */
-      clanTags: string;
       /**
        * `YYYY-MM`; defaults to the latest Clan Games (last month's until the 20th).
        * @pattern ^\d{4}-\d{2}$
        * @example "2026-10"
        */
       season?: string;
+      /**
+       * Comma-separated, at most 100.
+       * @maxItems 100
+       * @minItems 1
+       * @example "#2PP,#8QU8J9LP"
+       */
+      playerTags: string;
+      /**
+       * How many seasons, ending with `season`.
+       * @min 1
+       * @max 24
+       * @default 1
+       */
+      limit?: number;
     };
     export type RequestBody = never;
     export type RequestHeaders = {};
-    export type ResponseBody = GetClansClanGamesData;
+    export type ResponseBody = GetPlayersClanGamesData;
   }
-}
 
-export namespace Players {
+  /**
+   * @description One item per player and season, newest season first, for the current season unless a season is given. A player not tracked in a season has no item.
+   * @tags Players
+   * @name GetPlayersSeasonCounters
+   * @summary Get several players' league seasons · cached 5m
+   * @request GET:/players/seasons
+   * @secure
+   * @response `200` `GetPlayersSeasonCountersData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetPlayersSeasonCounters {
+    export type RequestParams = {};
+    export type RequestQuery = {
+      /**
+       * Comma-separated, at most 100.
+       * @maxItems 100
+       * @minItems 1
+       * @example "#2PP,#8QU8J9LP"
+       */
+      playerTags: string;
+      /**
+       * The latest league season to read, its start date. Defaults to the current one.
+       * @pattern ^\d{4}-\d{2}-\d{2}$
+       * @example "2026-11-30"
+       */
+      season?: string;
+      /**
+       * How many seasons, ending with `season`.
+       * @min 1
+       * @max 12
+       * @default 1
+       */
+      limit?: number;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetPlayersSeasonCountersData;
+  }
+
   /**
    * No description
    * @tags Players
    * @name GetPlayer
-   * @summary Get a player's profile
+   * @summary Get a player's profile · cached 2m
    * @request GET:/players/{playerTag}
    * @secure
    * @response `200` `GetPlayerData`
@@ -7500,7 +7896,7 @@ export namespace Players {
    * No description
    * @tags Players
    * @name GetPlayerSeasons
-   * @summary Get a player's season stats
+   * @summary Get a player's season stats · cached 10m
    * @request GET:/players/{playerTag}/seasons
    * @secure
    * @response `200` `GetPlayerSeasonsData`
@@ -7527,7 +7923,7 @@ export namespace Players {
    * @description If the player isn't in a league group right now, there's no current week in the response.
    * @tags Players
    * @name GetPlayerRankedWeeks
-   * @summary Get a player's ranked league weeks
+   * @summary Get a player's ranked league weeks · cached 5m
    * @request GET:/players/{playerTag}/ranked
    * @secure
    * @response `200` `GetPlayerRankedWeeksData`
@@ -7547,7 +7943,7 @@ export namespace Players {
    * @description Each hero with the pet and equipment used most, and the army used most, from the week's ranked attacks.
    * @tags Players
    * @name GetRankedArmies
-   * @summary Get a player's most used ranked armies
+   * @summary Get a player's most used ranked armies · cached 5m, edge stale 24h
    * @request GET:/players/{playerTag}/ranked/armies
    * @secure
    * @response `200` `GetRankedArmiesData`
@@ -7574,7 +7970,7 @@ export namespace Players {
    * @description Only battles ClashPerk has tracked, up to 448.
    * @tags Players
    * @name GetPlayerBattleLog
-   * @summary Get a player's battle log
+   * @summary Get a player's battle log · cached 10m
    * @request GET:/players/{playerTag}/battle-log
    * @secure
    * @response `200` `GetPlayerBattleLogData`
@@ -7594,7 +7990,7 @@ export namespace Players {
    * @description Totals per raid week, across every clan the player gave to. A raid week starts Friday 07:00 UTC and is named by that Friday. Up to 26 weeks.
    * @tags Players
    * @name GetPlayerCapitalContributions
-   * @summary Get a player's Capital Gold contributed per raid week
+   * @summary Get a player's Capital Gold contributed per raid week · cached 5m
    * @request GET:/players/{playerTag}/capital-contributions
    * @secure
    * @response `200` `GetPlayerCapitalContributionsData`
@@ -7622,10 +8018,37 @@ export namespace Players {
   }
 
   /**
+   * @description Points per season and the clans they were earned in, newest first.
+   * @tags Players
+   * @name GetPlayerClanGames
+   * @summary Get a player's Clan Games points per season · cached 5m
+   * @request GET:/players/{playerTag}/clan-games
+   * @secure
+   * @response `200` `GetPlayerClanGamesData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetPlayerClanGames {
+    export type RequestParams = {
+      playerTag: string;
+    };
+    export type RequestQuery = {
+      /**
+       * @min 1
+       * @max 24
+       * @default 12
+       */
+      limit?: number;
+    };
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetPlayerClanGamesData;
+  }
+
+  /**
    * @description Deprecated: use `GET /v1/legends/{playerTag}/days` for one player, or `GET /v1/clans/{clanTag}/legend-battles/daily` for a clan. This route is removed on 2026-12-15.
    * @tags Players
    * @name GetPlayerDailyBattles
-   * @summary Get a player's daily battle totals
+   * @summary Get a player's daily battle totals · cached 10m
    * @request GET:/players/{playerTag}/battle-log/aggregate
    * @deprecated
    * @secure
@@ -7646,7 +8069,7 @@ export namespace Players {
    * @description Deprecated: use `GET /v1/clans/{clanTag}/legend-battles/leaderboard`, once per clan. This route is removed on 2026-12-15.
    * @tags Players
    * @name GetBattleLogLeaderboard
-   * @summary Rank players by Legend League trophies
+   * @summary Rank players by Legend League trophies · cached 10m
    * @request QUERY:/players/battle-log/leaderboard
    * @deprecated
    * @secure
@@ -7665,7 +8088,7 @@ export namespace Players {
    * @description Deprecated: send the same request with the `QUERY` method. This route is removed on 2026-11-25.
    * @tags Players
    * @name GetBattleLogLeaderboardViaPost
-   * @summary Rank players by Legend League trophies
+   * @summary Rank players by Legend League trophies · cached 10m
    * @request POST:/players/battle-log/leaderboard
    * @deprecated
    * @secure
@@ -7684,7 +8107,7 @@ export namespace Players {
    * @description Newest first. For the clan the player is in now, the last-seen time is the current time.
    * @tags Players
    * @name GetPlayerClanHistory
-   * @summary Get a player's clan history
+   * @summary Get a player's clan history · cached 10m
    * @request GET:/players/{playerTag}/history
    * @secure
    * @response `200` `GetPlayerClanHistoryData`
@@ -7704,7 +8127,7 @@ export namespace Players {
    * @description Joins and leaves in any clan, newest first, up to 1,000.
    * @tags Players
    * @name GetPlayerActivity
-   * @summary List a player's recent activity
+   * @summary List a player's recent activity · cached 5m
    * @request GET:/players/{playerTag}/activity
    * @secure
    * @response `200` `GetPlayerActivityData`
@@ -7731,7 +8154,7 @@ export namespace Players {
    * No description
    * @tags Players
    * @name GetPlayerWars
-   * @summary List a player's wars and attacks
+   * @summary List a player's wars and attacks · cached 10m
    * @request GET:/players/{playerTag}/wars
    * @secure
    * @response `200` `GetPlayerWarsData`
@@ -7764,7 +8187,7 @@ export namespace Players {
    * @description Only counts wars that started on or after `startDate`.
    * @tags Players
    * @name GetPlayerWarTotals
-   * @summary Get a player's war totals per season
+   * @summary Get a player's war totals per season · cached 10m
    * @request GET:/players/{playerTag}/wars/aggregate
    * @secure
    * @response `200` `GetPlayerWarTotalsData`
@@ -7790,7 +8213,7 @@ export namespace Players {
    * @description Only counts rounds that started on or after `startDate`, newest group first. An attack counts as missed once its round ends.
    * @tags Players
    * @name GetPlayerClanWarLeagueTotals
-   * @summary Get a player's CWL totals per league group
+   * @summary Get a player's CWL totals per league group · cached 10m, edge stale 24h
    * @request GET:/players/{playerTag}/clan-war-leagues/aggregate
    * @secure
    * @response `200` `GetPlayerClanWarLeagueTotalsData`
@@ -7811,69 +8234,25 @@ export namespace Players {
     export type RequestHeaders = {};
     export type ResponseBody = GetPlayerClanWarLeagueTotalsData;
   }
+}
 
+export namespace Global {
   /**
-   * @description One row per season, clan and player, for the latest Clan Games unless a season is given.
-   * @tags Players
-   * @name GetPlayersClanGames
-   * @summary Get several players' Clan Games points
-   * @request GET:/players/clan-games
+   * @description Clans global tracking has never seen are added. Called by the bot after it looks up a player.
+   * @tags Internal
+   * @name ScheduleClanSweeps
+   * @summary Sweep clans in the next global tracking batch
+   * @request POST:/global/sweeps
    * @secure
-   * @response `200` `GetPlayersClanGamesData`
+   * @response `204` `ScheduleClanSweepsData`
    * @response `500` `ErrorResponseDto`
    */
-  export namespace GetPlayersClanGames {
+  export namespace ScheduleClanSweeps {
     export type RequestParams = {};
-    export type RequestQuery = {
-      /**
-       * Comma-separated, at most 100.
-       * @example "#2PP,#8QU8J9LP"
-       */
-      playerTags: string;
-      /**
-       * `YYYY-MM`; defaults to the latest Clan Games (last month's until the 20th).
-       * @pattern ^\d{4}-\d{2}$
-       * @example "2026-10"
-       */
-      season?: string;
-      /**
-       * How many seasons, ending with `season`.
-       * @min 1
-       * @max 24
-       * @default 1
-       */
-      limit?: number;
-    };
-    export type RequestBody = never;
+    export type RequestQuery = {};
+    export type RequestBody = ScheduleClanSweepsInputDto;
     export type RequestHeaders = {};
-    export type ResponseBody = GetPlayersClanGamesData;
-  }
-
-  /**
-   * @description Points per season and the clans they were earned in, newest first.
-   * @tags Players
-   * @name GetPlayerClanGames
-   * @summary Get a player's Clan Games points per season
-   * @request GET:/players/{playerTag}/clan-games
-   * @secure
-   * @response `200` `GetPlayerClanGamesData`
-   * @response `500` `ErrorResponseDto`
-   */
-  export namespace GetPlayerClanGames {
-    export type RequestParams = {
-      playerTag: string;
-    };
-    export type RequestQuery = {
-      /**
-       * @min 1
-       * @max 24
-       * @default 12
-       */
-      limit?: number;
-    };
-    export type RequestBody = never;
-    export type RequestHeaders = {};
-    export type ResponseBody = GetPlayerClanGamesData;
+    export type ResponseBody = ScheduleClanSweepsData;
   }
 }
 
@@ -7882,7 +8261,7 @@ export namespace Legends {
    * @description Shows how many trophies it takes to reach certain ranks among the players ClashPerk tracks. Includes live numbers, the latest daily snapshot and up to 45 days of history.
    * @tags Legends
    * @name GetLegendRankingThresholds
-   * @summary Get Legend League rank thresholds
+   * @summary Get Legend League rank thresholds · cached 5m
    * @request GET:/legends/ranking-thresholds
    * @secure
    * @response `200` `GetLegendRankingThresholdsData`
@@ -7900,7 +8279,7 @@ export namespace Legends {
    * @description Attacks and 3-star attacks on each game day of a season and the season before it, across every legend player ClashPerk tracks.
    * @tags Legends
    * @name GetLegendTripleRates
-   * @summary Get the daily Legend League 3-star rate
+   * @summary Get the daily Legend League 3-star rate · cached 5m, edge stale 24h
    * @request GET:/legends/triple-rates
    * @secure
    * @response `200` `GetLegendTripleRatesData`
@@ -7925,7 +8304,7 @@ export namespace Legends {
    * @description Shows each day's starting and ending trophies, the Monday reset and every battle.
    * @tags Legends
    * @name GetLegendDays
-   * @summary Get a player's legend days in a season
+   * @summary Get a player's legend days in a season · cached 1m
    * @request GET:/legends/{playerTag}/days
    * @secure
    * @response `200` `GetLegendDaysData`
@@ -7952,7 +8331,7 @@ export namespace Legends {
    * @description Each hero with the pet and equipment used most, and the army used most, from the season's legend attacks.
    * @tags Legends
    * @name GetLegendArmies
-   * @summary Get a player's most used legend armies
+   * @summary Get a player's most used legend armies · cached 5m, edge stale 24h
    * @request GET:/legends/{playerTag}/armies
    * @secure
    * @response `200` `GetLegendArmiesData`
@@ -7979,7 +8358,7 @@ export namespace Legends {
    * No description
    * @tags Legends
    * @name GetLegendSeasons
-   * @summary Get a player's recent legend seasons
+   * @summary Get a player's recent legend seasons · cached 5m
    * @request GET:/legends/{playerTag}/seasons
    * @secure
    * @response `200` `GetLegendSeasonsData`
@@ -7999,7 +8378,7 @@ export namespace Legends {
    * @description The rank among the players ClashPerk tracks this season, so it may differ from the game. Use it for the trophies after a battle, before the player has been tracked again.
    * @tags Legends
    * @name GetLegendRankAtTrophies
-   * @summary Get a player's legend rank at a trophy count
+   * @summary Get a player's legend rank at a trophy count · cached 1m
    * @request GET:/legends/{playerTag}/rank
    * @secure
    * @response `200` `GetLegendRankAtTrophiesData`
@@ -8027,7 +8406,7 @@ export namespace Legends {
    * @description The rank is worked out from the players ClashPerk tracks this season, so it may differ from the game. Returns 404 if the player isn't tracked.
    * @tags Legends
    * @name EstimateLegendRank
-   * @summary Estimate a player's legend rank
+   * @summary Estimate a player's legend rank · cached 5m
    * @request GET:/legends/{playerTag}/estimate-rank
    * @secure
    * @response `200` `EstimateLegendRankData`
@@ -8049,7 +8428,7 @@ export namespace Rankings {
    * No description
    * @tags Rankings
    * @name GetRankingLocations
-   * @summary List ranking locations
+   * @summary List ranking locations · cached 24h
    * @request GET:/rankings/locations
    * @secure
    * @response `200` `GetRankingLocationsData`
@@ -8067,7 +8446,7 @@ export namespace Rankings {
    * No description
    * @tags Rankings
    * @name GetRankingSeasons
-   * @summary List saved ranking seasons
+   * @summary List saved ranking seasons · cached 1h
    * @request GET:/rankings/seasons
    * @secure
    * @response `200` `GetRankingSeasonsData`
@@ -8085,7 +8464,7 @@ export namespace Rankings {
    * @description Looks through every saved board, in every country and worldwide.
    * @tags Rankings
    * @name FindRankings
-   * @summary Find where players and clans rank this season
+   * @summary Find where players and clans rank this season · cached 5m
    * @request QUERY:/rankings/standings
    * @secure
    * @response `200` `FindRankingsData`
@@ -8103,7 +8482,7 @@ export namespace Rankings {
    * @description Shows where the clan sits on the clan and capital boards in its country and worldwide, and its country rank over the last 6 saved seasons.
    * @tags Rankings
    * @name GetClanRankings
-   * @summary Get a clan's rankings and rank history
+   * @summary Get a clan's rankings and rank history · cached 5m, edge stale 24h
    * @request GET:/rankings/clans/{clanTag}
    * @secure
    * @response `200` `GetClanRankingsData`
@@ -8123,7 +8502,7 @@ export namespace Rankings {
    * @description Only seasons where the player made a board, newest first. The current season isn't included.
    * @tags Rankings
    * @name GetPlayerRankings
-   * @summary List a player's past season-end ranks
+   * @summary List a player's past season-end ranks · cached 5m
    * @request GET:/rankings/players/{playerTag}
    * @secure
    * @response `200` `GetPlayerRankingsData`
@@ -8143,7 +8522,7 @@ export namespace Rankings {
    * @description Shows the live board, or pass `season` to see a saved one. Builder base boards are only available live.
    * @tags Rankings
    * @name GetRankingBoard
-   * @summary Get a ranking board
+   * @summary Get a ranking board · cached 5m
    * @request GET:/rankings/{countryCode}/{board}
    * @secure
    * @response `200` `GetRankingBoardData`
@@ -8182,7 +8561,7 @@ export namespace Wars {
    * @description Comes straight from the game and includes every war in the group. Returns 404 if the clan isn't in CWL.
    * @tags Wars
    * @name GetClanWarLeagueGroup
-   * @summary Get a clan's current CWL group
+   * @summary Get a clan's current CWL group · cached 5m
    * @request GET:/wars/{clanTag}/clan-war-leagues/groups
    * @secure
    * @response `200` `GetClanWarLeagueGroupData`
@@ -8202,7 +8581,7 @@ export namespace Wars {
    * @description Uses the clan's most recent saved CWL group and returns only the clan's own wars.
    * @tags Wars
    * @name GetClanWarLeagueWars
-   * @summary Get a clan's wars in its latest CWL group
+   * @summary Get a clan's wars in its latest CWL group · cached 5m
    * @request GET:/wars/{clanTag}/clan-war-leagues/clan
    * @secure
    * @response `200` `GetClanWarLeagueWarsData`
@@ -8222,7 +8601,7 @@ export namespace Wars {
    * @description Built from the wars ClashPerk tracked, newest first. Use the standings endpoint to see a group's table.
    * @tags Wars
    * @name GetClanWarLeagueSeasons
-   * @summary List a clan's CWL seasons with member totals
+   * @summary List a clan's CWL seasons with member totals · cached 5m
    * @request GET:/wars/{clanTag}/clan-war-leagues/seasons
    * @secure
    * @response `200` `GetClanWarLeagueSeasonsData`
@@ -8246,10 +8625,35 @@ export namespace Wars {
   }
 
   /**
+   * @description Every war of the clan's group, with its clans and rosters, from the war archive or the history source. `season` is a month (`2026-11`) or the group's season id (`2026-11-02`). Returns 404 if neither has it.
+   * @tags Wars
+   * @name GetClanWarLeagueSeason
+   * @summary Get a clan's past CWL season · cached 168h
+   * @request GET:/wars/{clanTag}/clan-war-leagues/seasons/{season}
+   * @secure
+   * @response `200` `GetClanWarLeagueSeasonData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace GetClanWarLeagueSeason {
+    export type RequestParams = {
+      /**
+       * @pattern ^\d{4}-\d{2}(-\d{2})?$
+       * @example "2026-11"
+       */
+      season: string;
+      clanTag: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = never;
+    export type RequestHeaders = {};
+    export type ResponseBody = GetClanWarLeagueSeasonData;
+  }
+
+  /**
    * No description
    * @tags Wars
    * @name GetClanMemberWarStats
-   * @summary Get war stats for a clan's members
+   * @summary Get war stats for a clan's members · cached 5m
    * @request GET:/wars/{clanTag}/members/stats
    * @secure
    * @response `200` `GetClanMemberWarStatsData`
@@ -8289,7 +8693,7 @@ export namespace Wars {
    * @description Get the `groupId` from the CWL seasons endpoint. Each war win adds 10 bonus stars, as in the game.
    * @tags Wars
    * @name GetClanWarLeagueStandings
-   * @summary Get a CWL group's standings
+   * @summary Get a CWL group's standings · cached 5m
    * @request GET:/wars/{clanTag}/clan-war-leagues/groups/{groupId}/standings
    * @secure
    * @response `200` `GetClanWarLeagueStandingsData`
@@ -8310,7 +8714,7 @@ export namespace Wars {
    * No description
    * @tags Wars
    * @name ListClanWars
-   * @summary List a clan's tracked wars
+   * @summary List a clan's tracked wars · cached 1m
    * @request GET:/wars/{clanTag}
    * @secure
    * @response `200` `ListClanWarsData`
@@ -8342,7 +8746,7 @@ export namespace Wars {
    * @description During CWL, this is the clan's current round. The war is empty if the clan isn't in one, or if its war log is private outside CWL.
    * @tags Wars
    * @name GetCurrentWar
-   * @summary Get a clan's current war
+   * @summary Get a clan's current war · cached 1m
    * @request GET:/wars/{clanTag}/current
    * @secure
    * @response `200` `GetCurrentWarData`
@@ -8362,7 +8766,7 @@ export namespace Wars {
    * @description Use a war ID from the clan's war list.
    * @tags Wars
    * @name GetClanWar
-   * @summary Get a tracked war
+   * @summary Get a tracked war · cached 5m
    * @request GET:/wars/{clanTag}/{warId}
    * @secure
    * @response `200` `GetClanWarData`
@@ -8385,7 +8789,7 @@ export namespace Events {
    * No description
    * @tags Events
    * @name GetEvents
-   * @summary List game events in a date range
+   * @summary List game events in a date range · cached 1m
    * @request GET:/events
    * @secure
    * @response `200` `GetEventsData`
@@ -8414,7 +8818,7 @@ export namespace Events {
    * No description
    * @tags Events
    * @name GetUpcomingEvents
-   * @summary List current and next game events
+   * @summary List current and next game events · cached 1m
    * @request GET:/events/upcoming
    * @secure
    * @response `200` `GetUpcomingEventsData`
@@ -8432,7 +8836,7 @@ export namespace Events {
    * @description Goblin Builder and Goblin Researcher events, and time and cost discounts, that the upgrade planner plans around.
    * @tags Events
    * @name GetPlannerEvents
-   * @summary List current and upcoming builder and research events
+   * @summary List current and upcoming builder and research events · cached 1m
    * @request GET:/events/planner
    * @secure
    * @response `200` `GetPlannerEventsData`
@@ -8528,7 +8932,7 @@ export namespace Admin {
    * @description Clans, auto-roles, logs, reminders, rosters and other settings, with role and channel names when the bot can see the server.
    * @tags Admin
    * @name GetServerSetup
-   * @summary Get everything a server has set up
+   * @summary Get everything a server has set up · cached 1m, server only
    * @request GET:/admin/guilds/{guildId}/setup
    * @secure
    * @response `200` `GetServerSetupData`
@@ -9293,7 +9697,7 @@ export namespace Users {
    * @description Covers your linked accounts that you haven't hidden. CWL rounds still show even if the account has left the clan.
    * @tags Users
    * @name GetWarTasks
-   * @summary List your accounts' current wars
+   * @summary List your accounts' current wars · cached 1m, per user
    * @request GET:/users/me/tasks/wars
    * @secure
    * @response `200` `GetWarTasksData`
@@ -9311,7 +9715,7 @@ export namespace Users {
    * @description Empty outside raid weekends.
    * @tags Users
    * @name GetCapitalRaidTasks
-   * @summary List your accounts' capital raid attacks
+   * @summary List your accounts' capital raid attacks · cached 1m, per user
    * @request GET:/users/me/tasks/capital-raids
    * @secure
    * @response `200` `GetCapitalRaidTasksData`
@@ -9329,7 +9733,7 @@ export namespace Users {
    * @description Empty outside Clan Games.
    * @tags Users
    * @name GetClanGamesTasks
-   * @summary List your accounts' Clan Games points
+   * @summary List your accounts' Clan Games points · cached 1m, per user
    * @request GET:/users/me/tasks/clan-games
    * @secure
    * @response `200` `GetClanGamesTasksData`
@@ -9347,7 +9751,7 @@ export namespace Users {
    * No description
    * @tags Users
    * @name GetLegendTasks
-   * @summary List your accounts' Legend League attacks today
+   * @summary List your accounts' Legend League attacks today · cached 1m, per user
    * @request GET:/users/me/tasks/legends
    * @secure
    * @response `200` `GetLegendTasksData`
@@ -9365,7 +9769,7 @@ export namespace Users {
    * No description
    * @tags Users
    * @name GetRankedTasks
-   * @summary List your accounts' ranked attacks this week
+   * @summary List your accounts' ranked attacks this week · cached 1m, per user
    * @request GET:/users/me/tasks/ranked
    * @secure
    * @response `200` `GetRankedTasksData`
@@ -10422,6 +10826,27 @@ export namespace Guilds {
   }
 
   /**
+   * @description Change its points, reason or expiry. A new expiry counts from now.
+   * @tags Guilds
+   * @name UpdateFlag
+   * @summary Edit an active flag
+   * @request PATCH:/guilds/{guildId}/flags/{flagId}
+   * @secure
+   * @response `200` `UpdateFlagData`
+   * @response `500` `ErrorResponseDto`
+   */
+  export namespace UpdateFlag {
+    export type RequestParams = {
+      guildId: string;
+      flagId: string;
+    };
+    export type RequestQuery = {};
+    export type RequestBody = FlagUpdateInput;
+    export type RequestHeaders = {};
+    export type ResponseBody = UpdateFlagData;
+  }
+
+  /**
    * No description
    * @tags Guilds
    * @name DeleteFlag
@@ -10647,7 +11072,7 @@ export namespace Guilds {
   }
 
   /**
-   * @description ClashPerk posts every new ban or strike here and mentions the player. Flags from one war, raid weekend or batch share a message.
+   * @description ClashPerk posts every new ban or strike here and mentions the player. Flags from one war, raid weekend or batch share a message. It can also ping a role when a player reaches a number of strike points.
    * @tags Guilds
    * @name SaveNewFlagsLog
    * @summary Set up the new flags log
@@ -10661,7 +11086,7 @@ export namespace Guilds {
       guildId: string;
     };
     export type RequestQuery = {};
-    export type RequestBody = ServerLogChannelInput;
+    export type RequestBody = NewFlagsLogInput;
     export type RequestHeaders = {};
     export type ResponseBody = SaveNewFlagsLogData;
   }
@@ -11542,7 +11967,7 @@ export namespace Exports {
    * @description For a scheduled export, the sheet already made for the same server and clans is returned instead of a new one.
    * @tags Internal
    * @name ExportClanMembers
-   * @summary Export clan members to a Google Sheet
+   * @summary Export clan members to a Google Sheet · cached 10m
    * @request POST:/exports/members
    * @response `201` `ExportClanMembersData`
    * @response `500` `ErrorResponseDto`
@@ -11753,7 +12178,7 @@ export class HttpClient<SecurityDataType = unknown> {
 
 /**
  * @title ClashPerk Discord Bot API
- * @version v2.0.280
+ * @version v2.0.302
  * @baseUrl /v1
  * @contact
  *
@@ -12023,7 +12448,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Links
      * @name GetLinksByUserId
-     * @summary Get a Discord user's linked players
+     * @summary Get a Discord user's linked players · cached 30s, per user
      * @request GET:/links/{userId}
      * @secure
      * @response `200` `GetLinksByUserIdData`
@@ -12092,7 +12517,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanActivity
-     * @summary List recent activity in clans
+     * @summary List recent activity in clans · cached 5m
      * @request QUERY:/clans/activity
      * @secure
      * @response `200` `GetClanActivityData`
@@ -12114,7 +12539,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanActivityViaPost
-     * @summary List recent activity in clans
+     * @summary List recent activity in clans · cached 5m
      * @request POST:/clans/activity
      * @deprecated
      * @secure
@@ -12139,11 +12564,35 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
+     * @description One row per clan and player, for the latest Clan Games unless a season is given.
+     *
+     * @tags Clans
+     * @name GetClansClanGames
+     * @summary Get several clans' Clan Games points · cached 5m
+     * @request GET:/clans/clan-games
+     * @secure
+     * @response `200` `GetClansClanGamesData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getClansClanGames: (
+      query: GetClansClanGamesParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetClansClanGamesData, GetClansClanGamesError>({
+        path: `/clans/clan-games`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags Clans
      * @name GetClan
-     * @summary Get a clan's profile
+     * @summary Get a clan's profile · cached 2m
      * @request GET:/clans/{clanTag}
      * @secure
      * @response `200` `GetClanData`
@@ -12163,7 +12612,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanLastSeen
-     * @summary Get last-seen times for a clan's members
+     * @summary Get last-seen times for a clan's members · cached 10m
      * @request GET:/clans/{clanTag}/lastseen
      * @secure
      * @response `200` `GetClanLastSeenData`
@@ -12186,7 +12635,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanDonations
-     * @summary Get a clan's donations in a time range
+     * @summary Get a clan's donations in a time range · cached 5m
      * @request GET:/clans/{clanTag}/donations
      * @secure
      * @response `200` `GetClanDonationsData`
@@ -12210,7 +12659,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanDonationSeasons
-     * @summary Get a clan's donations in each of the latest league seasons
+     * @summary Get a clan's donations in each of the latest league seasons · cached 10m
      * @request GET:/clans/{clanTag}/donations/seasons
      * @secure
      * @response `200` `GetClanDonationSeasonsData`
@@ -12220,7 +12669,10 @@ export class Api<SecurityDataType extends unknown> {
       { clanTag, ...query }: GetClanDonationSeasonsParams,
       params: RequestParams = {},
     ) =>
-      this.http.request<GetClanDonationSeasonsData, GetClanDonationSeasonsError>({
+      this.http.request<
+        GetClanDonationSeasonsData,
+        GetClanDonationSeasonsError
+      >({
         path: `/clans/${clanTag}/donations/seasons`,
         method: "GET",
         query: query,
@@ -12234,7 +12686,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanActivityStats
-     * @summary Get a clan's activity over the last days
+     * @summary Get a clan's activity over the last days · cached 5m
      * @request GET:/clans/{clanTag}/activity/stats
      * @secure
      * @response `200` `GetClanActivityStatsData`
@@ -12258,7 +12710,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanMemberHistory
-     * @summary Get each member's joins, war preference changes and upgrades
+     * @summary Get each member's joins, war preference changes and upgrades · cached 5m
      * @request GET:/clans/{clanTag}/members/history
      * @secure
      * @response `200` `GetClanMemberHistoryData`
@@ -12281,7 +12733,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanRankedWeek
-     * @summary Get each member's ranked league and trophies for a week
+     * @summary Get each member's ranked league and trophies for a week · cached 5m
      * @request GET:/clans/{clanTag}/ranked
      * @secure
      * @response `200` `GetClanRankedWeekData`
@@ -12305,7 +12757,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanLegendBattles
-     * @summary List a clan's legend battles for one day
+     * @summary List a clan's legend battles for one day · cached 1m
      * @request GET:/clans/{clanTag}/legend-battles
      * @secure
      * @response `200` `GetClanLegendBattlesData`
@@ -12329,7 +12781,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanDailyLegendBattles
-     * @summary Get a clan's legend battle totals for one day
+     * @summary Get a clan's legend battle totals for one day · cached 2m
      * @request GET:/clans/{clanTag}/legend-battles/daily
      * @secure
      * @response `200` `GetClanDailyLegendBattlesData`
@@ -12356,7 +12808,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanLegendLeaderboard
-     * @summary Rank a clan's members by Legend League trophies
+     * @summary Rank a clan's members by Legend League trophies · cached 10m
      * @request GET:/clans/{clanTag}/legend-battles/leaderboard
      * @secure
      * @response `200` `GetClanLegendLeaderboardData`
@@ -12383,7 +12835,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanCapitalContributionWeeks
-     * @summary Get a clan's Capital Gold contributed per raid week
+     * @summary Get a clan's Capital Gold contributed per raid week · cached 5m
      * @request GET:/clans/{clanTag}/capital-contributions
      * @secure
      * @response `200` `GetClanCapitalContributionWeeksData`
@@ -12410,7 +12862,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanCapitalContributionLogs
-     * @summary List a clan's Capital Gold contributions from the last 7 days
+     * @summary List a clan's Capital Gold contributions from the last 7 days · cached 5m
      * @request GET:/clans/{clanTag}/capital-contributions/logs
      * @secure
      * @response `200` `GetClanCapitalContributionLogsData`
@@ -12436,7 +12888,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanCapitalRaids
-     * @summary List a clan's Capital raid weekends
+     * @summary List a clan's Capital raid weekends · cached 5m
      * @request GET:/clans/{clanTag}/capital-raids
      * @secure
      * @response `200` `GetClanCapitalRaidsData`
@@ -12460,7 +12912,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanGames
-     * @summary Get a clan's Clan Games points
+     * @summary Get a clan's Clan Games points · cached 5m
      * @request GET:/clans/{clanTag}/clan-games
      * @secure
      * @response `200` `GetClanGamesData`
@@ -12484,7 +12936,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Clans
      * @name GetClanLinks
-     * @summary List a clan's members with their Discord links
+     * @summary List a clan's members with their Discord links · cached 30s, per user
      * @request GET:/clans/{clanTag}/links
      * @secure
      * @response `200` `GetClanLinksData`
@@ -12501,38 +12953,65 @@ export class Api<SecurityDataType extends unknown> {
         format: "json",
         ...params,
       }),
-
+  };
+  players = {
     /**
-     * @description One row per clan and player, for the latest Clan Games unless a season is given.
+     * @description One row per season, clan and player, for the latest Clan Games unless a season is given.
      *
-     * @tags Clans
-     * @name GetClansClanGames
-     * @summary Get several clans' Clan Games points
-     * @request GET:/clans/clan-games
+     * @tags Players
+     * @name GetPlayersClanGames
+     * @summary Get several players' Clan Games points · cached 5m
+     * @request GET:/players/clan-games
      * @secure
-     * @response `200` `GetClansClanGamesData`
+     * @response `200` `GetPlayersClanGamesData`
      * @response `500` `ErrorResponseDto`
      */
-    getClansClanGames: (
-      query: GetClansClanGamesParams,
+    getPlayersClanGames: (
+      query: GetPlayersClanGamesParams,
       params: RequestParams = {},
     ) =>
-      this.http.request<GetClansClanGamesData, GetClansClanGamesError>({
-        path: `/clans/clan-games`,
+      this.http.request<GetPlayersClanGamesData, GetPlayersClanGamesError>({
+        path: `/players/clan-games`,
         method: "GET",
         query: query,
         secure: true,
         format: "json",
         ...params,
       }),
-  };
-  players = {
+
+    /**
+     * @description One item per player and season, newest season first, for the current season unless a season is given. A player not tracked in a season has no item.
+     *
+     * @tags Players
+     * @name GetPlayersSeasonCounters
+     * @summary Get several players' league seasons · cached 5m
+     * @request GET:/players/seasons
+     * @secure
+     * @response `200` `GetPlayersSeasonCountersData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getPlayersSeasonCounters: (
+      query: GetPlayersSeasonCountersParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<
+        GetPlayersSeasonCountersData,
+        GetPlayersSeasonCountersError
+      >({
+        path: `/players/seasons`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
     /**
      * No description
      *
      * @tags Players
      * @name GetPlayer
-     * @summary Get a player's profile
+     * @summary Get a player's profile · cached 2m
      * @request GET:/players/{playerTag}
      * @secure
      * @response `200` `GetPlayerData`
@@ -12575,7 +13054,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetPlayerSeasons
-     * @summary Get a player's season stats
+     * @summary Get a player's season stats · cached 10m
      * @request GET:/players/{playerTag}/seasons
      * @secure
      * @response `200` `GetPlayerSeasonsData`
@@ -12599,7 +13078,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetPlayerRankedWeeks
-     * @summary Get a player's ranked league weeks
+     * @summary Get a player's ranked league weeks · cached 5m
      * @request GET:/players/{playerTag}/ranked
      * @secure
      * @response `200` `GetPlayerRankedWeeksData`
@@ -12622,7 +13101,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetRankedArmies
-     * @summary Get a player's most used ranked armies
+     * @summary Get a player's most used ranked armies · cached 5m, edge stale 24h
      * @request GET:/players/{playerTag}/ranked/armies
      * @secure
      * @response `200` `GetRankedArmiesData`
@@ -12646,7 +13125,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetPlayerBattleLog
-     * @summary Get a player's battle log
+     * @summary Get a player's battle log · cached 10m
      * @request GET:/players/{playerTag}/battle-log
      * @secure
      * @response `200` `GetPlayerBattleLogData`
@@ -12669,7 +13148,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetPlayerCapitalContributions
-     * @summary Get a player's Capital Gold contributed per raid week
+     * @summary Get a player's Capital Gold contributed per raid week · cached 5m
      * @request GET:/players/{playerTag}/capital-contributions
      * @secure
      * @response `200` `GetPlayerCapitalContributionsData`
@@ -12692,11 +13171,35 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
+     * @description Points per season and the clans they were earned in, newest first.
+     *
+     * @tags Players
+     * @name GetPlayerClanGames
+     * @summary Get a player's Clan Games points per season · cached 5m
+     * @request GET:/players/{playerTag}/clan-games
+     * @secure
+     * @response `200` `GetPlayerClanGamesData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getPlayerClanGames: (
+      { playerTag, ...query }: GetPlayerClanGamesParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<GetPlayerClanGamesData, GetPlayerClanGamesError>({
+        path: `/players/${playerTag}/clan-games`,
+        method: "GET",
+        query: query,
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * @description Deprecated: use `GET /v1/legends/{playerTag}/days` for one player, or `GET /v1/clans/{clanTag}/legend-battles/daily` for a clan. This route is removed on 2026-12-15.
      *
      * @tags Players
      * @name GetPlayerDailyBattles
-     * @summary Get a player's daily battle totals
+     * @summary Get a player's daily battle totals · cached 10m
      * @request GET:/players/{playerTag}/battle-log/aggregate
      * @deprecated
      * @secure
@@ -12720,7 +13223,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetBattleLogLeaderboard
-     * @summary Rank players by Legend League trophies
+     * @summary Rank players by Legend League trophies · cached 10m
      * @request QUERY:/players/battle-log/leaderboard
      * @deprecated
      * @secure
@@ -12749,7 +13252,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetBattleLogLeaderboardViaPost
-     * @summary Rank players by Legend League trophies
+     * @summary Rank players by Legend League trophies · cached 10m
      * @request POST:/players/battle-log/leaderboard
      * @deprecated
      * @secure
@@ -12778,7 +13281,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetPlayerClanHistory
-     * @summary Get a player's clan history
+     * @summary Get a player's clan history · cached 10m
      * @request GET:/players/{playerTag}/history
      * @secure
      * @response `200` `GetPlayerClanHistoryData`
@@ -12801,7 +13304,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetPlayerActivity
-     * @summary List a player's recent activity
+     * @summary List a player's recent activity · cached 5m
      * @request GET:/players/{playerTag}/activity
      * @secure
      * @response `200` `GetPlayerActivityData`
@@ -12825,7 +13328,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetPlayerWars
-     * @summary List a player's wars and attacks
+     * @summary List a player's wars and attacks · cached 10m
      * @request GET:/players/{playerTag}/wars
      * @secure
      * @response `200` `GetPlayerWarsData`
@@ -12849,7 +13352,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetPlayerWarTotals
-     * @summary Get a player's war totals per season
+     * @summary Get a player's war totals per season · cached 10m
      * @request GET:/players/{playerTag}/wars/aggregate
      * @secure
      * @response `200` `GetPlayerWarTotalsData`
@@ -12873,7 +13376,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Players
      * @name GetPlayerClanWarLeagueTotals
-     * @summary Get a player's CWL totals per league group
+     * @summary Get a player's CWL totals per league group · cached 10m, edge stale 24h
      * @request GET:/players/{playerTag}/clan-war-leagues/aggregate
      * @secure
      * @response `200` `GetPlayerClanWarLeagueTotalsData`
@@ -12894,52 +13397,29 @@ export class Api<SecurityDataType extends unknown> {
         format: "json",
         ...params,
       }),
-
+  };
+  global = {
     /**
-     * @description One row per season, clan and player, for the latest Clan Games unless a season is given.
+     * @description Clans global tracking has never seen are added. Called by the bot after it looks up a player.
      *
-     * @tags Players
-     * @name GetPlayersClanGames
-     * @summary Get several players' Clan Games points
-     * @request GET:/players/clan-games
+     * @tags Internal
+     * @name ScheduleClanSweeps
+     * @summary Sweep clans in the next global tracking batch
+     * @request POST:/global/sweeps
      * @secure
-     * @response `200` `GetPlayersClanGamesData`
+     * @response `204` `ScheduleClanSweepsData`
      * @response `500` `ErrorResponseDto`
      */
-    getPlayersClanGames: (
-      query: GetPlayersClanGamesParams,
+    scheduleClanSweeps: (
+      data: ScheduleClanSweepsInputDto,
       params: RequestParams = {},
     ) =>
-      this.http.request<GetPlayersClanGamesData, GetPlayersClanGamesError>({
-        path: `/players/clan-games`,
-        method: "GET",
-        query: query,
+      this.http.request<ScheduleClanSweepsData, ScheduleClanSweepsError>({
+        path: `/global/sweeps`,
+        method: "POST",
+        body: data,
         secure: true,
-        format: "json",
-        ...params,
-      }),
-
-    /**
-     * @description Points per season and the clans they were earned in, newest first.
-     *
-     * @tags Players
-     * @name GetPlayerClanGames
-     * @summary Get a player's Clan Games points per season
-     * @request GET:/players/{playerTag}/clan-games
-     * @secure
-     * @response `200` `GetPlayerClanGamesData`
-     * @response `500` `ErrorResponseDto`
-     */
-    getPlayerClanGames: (
-      { playerTag, ...query }: GetPlayerClanGamesParams,
-      params: RequestParams = {},
-    ) =>
-      this.http.request<GetPlayerClanGamesData, GetPlayerClanGamesError>({
-        path: `/players/${playerTag}/clan-games`,
-        method: "GET",
-        query: query,
-        secure: true,
-        format: "json",
+        type: ContentType.Json,
         ...params,
       }),
   };
@@ -12949,7 +13429,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Legends
      * @name GetLegendRankingThresholds
-     * @summary Get Legend League rank thresholds
+     * @summary Get Legend League rank thresholds · cached 5m
      * @request GET:/legends/ranking-thresholds
      * @secure
      * @response `200` `GetLegendRankingThresholdsData`
@@ -12972,7 +13452,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Legends
      * @name GetLegendTripleRates
-     * @summary Get the daily Legend League 3-star rate
+     * @summary Get the daily Legend League 3-star rate · cached 5m, edge stale 24h
      * @request GET:/legends/triple-rates
      * @secure
      * @response `200` `GetLegendTripleRatesData`
@@ -12996,7 +13476,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Legends
      * @name GetLegendDays
-     * @summary Get a player's legend days in a season
+     * @summary Get a player's legend days in a season · cached 1m
      * @request GET:/legends/{playerTag}/days
      * @secure
      * @response `200` `GetLegendDaysData`
@@ -13020,7 +13500,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Legends
      * @name GetLegendArmies
-     * @summary Get a player's most used legend armies
+     * @summary Get a player's most used legend armies · cached 5m, edge stale 24h
      * @request GET:/legends/{playerTag}/armies
      * @secure
      * @response `200` `GetLegendArmiesData`
@@ -13044,7 +13524,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Legends
      * @name GetLegendSeasons
-     * @summary Get a player's recent legend seasons
+     * @summary Get a player's recent legend seasons · cached 5m
      * @request GET:/legends/{playerTag}/seasons
      * @secure
      * @response `200` `GetLegendSeasonsData`
@@ -13067,7 +13547,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Legends
      * @name GetLegendRankAtTrophies
-     * @summary Get a player's legend rank at a trophy count
+     * @summary Get a player's legend rank at a trophy count · cached 1m
      * @request GET:/legends/{playerTag}/rank
      * @secure
      * @response `200` `GetLegendRankAtTrophiesData`
@@ -13094,7 +13574,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Legends
      * @name EstimateLegendRank
-     * @summary Estimate a player's legend rank
+     * @summary Estimate a player's legend rank · cached 5m
      * @request GET:/legends/{playerTag}/estimate-rank
      * @secure
      * @response `200` `EstimateLegendRankData`
@@ -13118,7 +13598,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Rankings
      * @name GetRankingLocations
-     * @summary List ranking locations
+     * @summary List ranking locations · cached 24h
      * @request GET:/rankings/locations
      * @secure
      * @response `200` `GetRankingLocationsData`
@@ -13138,7 +13618,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Rankings
      * @name GetRankingSeasons
-     * @summary List saved ranking seasons
+     * @summary List saved ranking seasons · cached 1h
      * @request GET:/rankings/seasons
      * @secure
      * @response `200` `GetRankingSeasonsData`
@@ -13158,7 +13638,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Rankings
      * @name FindRankings
-     * @summary Find where players and clans rank this season
+     * @summary Find where players and clans rank this season · cached 5m
      * @request QUERY:/rankings/standings
      * @secure
      * @response `200` `FindRankingsData`
@@ -13183,7 +13663,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Rankings
      * @name GetClanRankings
-     * @summary Get a clan's rankings and rank history
+     * @summary Get a clan's rankings and rank history · cached 5m, edge stale 24h
      * @request GET:/rankings/clans/{clanTag}
      * @secure
      * @response `200` `GetClanRankingsData`
@@ -13206,7 +13686,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Rankings
      * @name GetPlayerRankings
-     * @summary List a player's past season-end ranks
+     * @summary List a player's past season-end ranks · cached 5m
      * @request GET:/rankings/players/{playerTag}
      * @secure
      * @response `200` `GetPlayerRankingsData`
@@ -13229,7 +13709,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Rankings
      * @name GetRankingBoard
-     * @summary Get a ranking board
+     * @summary Get a ranking board · cached 5m
      * @request GET:/rankings/{countryCode}/{board}
      * @secure
      * @response `200` `GetRankingBoardData`
@@ -13254,7 +13734,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Wars
      * @name GetClanWarLeagueGroup
-     * @summary Get a clan's current CWL group
+     * @summary Get a clan's current CWL group · cached 5m
      * @request GET:/wars/{clanTag}/clan-war-leagues/groups
      * @secure
      * @response `200` `GetClanWarLeagueGroupData`
@@ -13277,7 +13757,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Wars
      * @name GetClanWarLeagueWars
-     * @summary Get a clan's wars in its latest CWL group
+     * @summary Get a clan's wars in its latest CWL group · cached 5m
      * @request GET:/wars/{clanTag}/clan-war-leagues/clan
      * @secure
      * @response `200` `GetClanWarLeagueWarsData`
@@ -13300,7 +13780,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Wars
      * @name GetClanWarLeagueSeasons
-     * @summary List a clan's CWL seasons with member totals
+     * @summary List a clan's CWL seasons with member totals · cached 5m
      * @request GET:/wars/{clanTag}/clan-war-leagues/seasons
      * @secure
      * @response `200` `GetClanWarLeagueSeasonsData`
@@ -13323,11 +13803,37 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
+     * @description Every war of the clan's group, with its clans and rosters, from the war archive or the history source. `season` is a month (`2026-11`) or the group's season id (`2026-11-02`). Returns 404 if neither has it.
+     *
+     * @tags Wars
+     * @name GetClanWarLeagueSeason
+     * @summary Get a clan's past CWL season · cached 168h
+     * @request GET:/wars/{clanTag}/clan-war-leagues/seasons/{season}
+     * @secure
+     * @response `200` `GetClanWarLeagueSeasonData`
+     * @response `500` `ErrorResponseDto`
+     */
+    getClanWarLeagueSeason: (
+      { season, clanTag }: GetClanWarLeagueSeasonParams,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<
+        GetClanWarLeagueSeasonData,
+        GetClanWarLeagueSeasonError
+      >({
+        path: `/wars/${clanTag}/clan-war-leagues/seasons/${season}`,
+        method: "GET",
+        secure: true,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags Wars
      * @name GetClanMemberWarStats
-     * @summary Get war stats for a clan's members
+     * @summary Get war stats for a clan's members · cached 5m
      * @request GET:/wars/{clanTag}/members/stats
      * @secure
      * @response `200` `GetClanMemberWarStatsData`
@@ -13351,7 +13857,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Wars
      * @name GetClanWarLeagueStandings
-     * @summary Get a CWL group's standings
+     * @summary Get a CWL group's standings · cached 5m
      * @request GET:/wars/{clanTag}/clan-war-leagues/groups/{groupId}/standings
      * @secure
      * @response `200` `GetClanWarLeagueStandingsData`
@@ -13377,7 +13883,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Wars
      * @name ListClanWars
-     * @summary List a clan's tracked wars
+     * @summary List a clan's tracked wars · cached 1m
      * @request GET:/wars/{clanTag}
      * @secure
      * @response `200` `ListClanWarsData`
@@ -13401,7 +13907,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Wars
      * @name GetCurrentWar
-     * @summary Get a clan's current war
+     * @summary Get a clan's current war · cached 1m
      * @request GET:/wars/{clanTag}/current
      * @secure
      * @response `200` `GetCurrentWarData`
@@ -13424,7 +13930,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Wars
      * @name GetClanWar
-     * @summary Get a tracked war
+     * @summary Get a tracked war · cached 5m
      * @request GET:/wars/{clanTag}/{warId}
      * @secure
      * @response `200` `GetClanWarData`
@@ -13448,7 +13954,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Events
      * @name GetEvents
-     * @summary List game events in a date range
+     * @summary List game events in a date range · cached 1m
      * @request GET:/events
      * @secure
      * @response `200` `GetEventsData`
@@ -13469,7 +13975,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Events
      * @name GetUpcomingEvents
-     * @summary List current and next game events
+     * @summary List current and next game events · cached 1m
      * @request GET:/events/upcoming
      * @secure
      * @response `200` `GetUpcomingEventsData`
@@ -13489,7 +13995,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Events
      * @name GetPlannerEvents
-     * @summary List current and upcoming builder and research events
+     * @summary List current and upcoming builder and research events · cached 1m
      * @request GET:/events/planner
      * @secure
      * @response `200` `GetPlannerEventsData`
@@ -13600,7 +14106,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Admin
      * @name GetServerSetup
-     * @summary Get everything a server has set up
+     * @summary Get everything a server has set up · cached 1m, server only
      * @request GET:/admin/guilds/{guildId}/setup
      * @secure
      * @response `200` `GetServerSetupData`
@@ -14494,7 +15000,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Users
      * @name GetWarTasks
-     * @summary List your accounts' current wars
+     * @summary List your accounts' current wars · cached 1m, per user
      * @request GET:/users/me/tasks/wars
      * @secure
      * @response `200` `GetWarTasksData`
@@ -14514,7 +15020,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Users
      * @name GetCapitalRaidTasks
-     * @summary List your accounts' capital raid attacks
+     * @summary List your accounts' capital raid attacks · cached 1m, per user
      * @request GET:/users/me/tasks/capital-raids
      * @secure
      * @response `200` `GetCapitalRaidTasksData`
@@ -14534,7 +15040,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Users
      * @name GetClanGamesTasks
-     * @summary List your accounts' Clan Games points
+     * @summary List your accounts' Clan Games points · cached 1m, per user
      * @request GET:/users/me/tasks/clan-games
      * @secure
      * @response `200` `GetClanGamesTasksData`
@@ -14554,7 +15060,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Users
      * @name GetLegendTasks
-     * @summary List your accounts' Legend League attacks today
+     * @summary List your accounts' Legend League attacks today · cached 1m, per user
      * @request GET:/users/me/tasks/legends
      * @secure
      * @response `200` `GetLegendTasksData`
@@ -14574,7 +15080,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Users
      * @name GetRankedTasks
-     * @summary List your accounts' ranked attacks this week
+     * @summary List your accounts' ranked attacks this week · cached 1m, per user
      * @request GET:/users/me/tasks/ranked
      * @secure
      * @response `200` `GetRankedTasksData`
@@ -15798,6 +16304,32 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
+     * @description Change its points, reason or expiry. A new expiry counts from now.
+     *
+     * @tags Guilds
+     * @name UpdateFlag
+     * @summary Edit an active flag
+     * @request PATCH:/guilds/{guildId}/flags/{flagId}
+     * @secure
+     * @response `200` `UpdateFlagData`
+     * @response `500` `ErrorResponseDto`
+     */
+    updateFlag: (
+      { guildId, flagId }: UpdateFlagParams,
+      data: FlagUpdateInput,
+      params: RequestParams = {},
+    ) =>
+      this.http.request<UpdateFlagData, UpdateFlagError>({
+        path: `/guilds/${guildId}/flags/${flagId}`,
+        method: "PATCH",
+        body: data,
+        secure: true,
+        type: ContentType.Json,
+        format: "json",
+        ...params,
+      }),
+
+    /**
      * No description
      *
      * @tags Guilds
@@ -16062,7 +16594,7 @@ export class Api<SecurityDataType extends unknown> {
       }),
 
     /**
-     * @description ClashPerk posts every new ban or strike here and mentions the player. Flags from one war, raid weekend or batch share a message.
+     * @description ClashPerk posts every new ban or strike here and mentions the player. Flags from one war, raid weekend or batch share a message. It can also ping a role when a player reaches a number of strike points.
      *
      * @tags Guilds
      * @name SaveNewFlagsLog
@@ -16074,7 +16606,7 @@ export class Api<SecurityDataType extends unknown> {
      */
     saveNewFlagsLog: (
       { guildId }: SaveNewFlagsLogParams,
-      data: ServerLogChannelInput,
+      data: NewFlagsLogInput,
       params: RequestParams = {},
     ) =>
       this.http.request<SaveNewFlagsLogData, SaveNewFlagsLogError>({
@@ -17145,7 +17677,7 @@ export class Api<SecurityDataType extends unknown> {
      *
      * @tags Internal
      * @name ExportClanMembers
-     * @summary Export clan members to a Google Sheet
+     * @summary Export clan members to a Google Sheet · cached 10m
      * @request POST:/exports/members
      * @response `201` `ExportClanMembersData`
      * @response `500` `ErrorResponseDto`
