@@ -127,6 +127,7 @@
         "description": "The season to show attacks for.",
         "type": "String",
         "choices": [
+          "30 Nov – 28 Dec 2026",
           "2 Nov – 30 Nov 2026",
           "5 Oct – 2 Nov 2026",
           "7 Sep – 5 Oct 2026",
@@ -143,8 +144,7 @@
           "3 Nov – 1 Dec 2025",
           "6 Oct – 3 Nov 2025",
           "25 Aug – 6 Oct 2025",
-          "28 Jul – 25 Aug 2025",
-          "30 Jun – 28 Jul 2025"
+          "28 Jul – 25 Aug 2025"
         ]
       }
     ]
@@ -936,12 +936,12 @@
         "description": "The week to show contributions for.",
         "type": "String",
         "choices": [
+          "11 Dec, 2026",
+          "04 Dec, 2026",
+          "27 Nov, 2026",
+          "20 Nov, 2026",
           "13 Nov, 2026",
-          "06 Nov, 2026",
-          "30 Oct, 2026",
-          "23 Oct, 2026",
-          "16 Oct, 2026",
-          "09 Oct, 2026"
+          "06 Nov, 2026"
         ]
       }
     ]
@@ -968,12 +968,12 @@
         "description": "Retrieve data for the specified raid weekend.",
         "type": "String",
         "choices": [
+          "11 Dec, 2026",
+          "04 Dec, 2026",
+          "27 Nov, 2026",
+          "20 Nov, 2026",
           "13 Nov, 2026",
-          "06 Nov, 2026",
-          "30 Oct, 2026",
-          "23 Oct, 2026",
-          "16 Oct, 2026",
-          "09 Oct, 2026"
+          "06 Nov, 2026"
         ]
       }
     ]
@@ -1076,6 +1076,7 @@
         "description": "The season to show the scoreboard for.",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -1092,8 +1093,7 @@
           "Oct 2025",
           "Sep 2025",
           "Aug 2025",
-          "Jul 2025",
-          "Jun 2025"
+          "Jul 2025"
         ]
       }
     ]
@@ -1189,6 +1189,7 @@
         "description": "CWL season",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -1200,8 +1201,7 @@
           "Apr 2026",
           "Mar 2026",
           "Feb 2026",
-          "Jan 2026",
-          "Dec 2025"
+          "Jan 2026"
         ]
       },
       {
@@ -1285,6 +1285,7 @@
         "description": "CWL season",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -1296,8 +1297,7 @@
           "Apr 2026",
           "Mar 2026",
           "Feb 2026",
-          "Jan 2026",
-          "Dec 2025"
+          "Jan 2026"
         ]
       },
       {
@@ -1324,6 +1324,7 @@
         "description": "CWL season",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -1335,8 +1336,7 @@
           "Apr 2026",
           "Mar 2026",
           "Feb 2026",
-          "Jan 2026",
-          "Dec 2025"
+          "Jan 2026"
         ]
       },
       {
@@ -1363,6 +1363,7 @@
         "description": "CWL season",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -1374,8 +1375,7 @@
           "Apr 2026",
           "Mar 2026",
           "Feb 2026",
-          "Jan 2026",
-          "Dec 2025"
+          "Jan 2026"
         ]
       },
       {
@@ -1414,6 +1414,7 @@
         "description": "The season to show donations for.",
         "type": "String",
         "choices": [
+          "30 Nov – 28 Dec 2026",
           "2 Nov – 30 Nov 2026",
           "5 Oct – 2 Nov 2026",
           "7 Sep – 5 Oct 2026",
@@ -1430,8 +1431,7 @@
           "3 Nov – 1 Dec 2025",
           "6 Oct – 3 Nov 2025",
           "25 Aug – 6 Oct 2025",
-          "28 Jul – 25 Aug 2025",
-          "30 Jun – 28 Jul 2025"
+          "28 Jul – 25 Aug 2025"
         ]
       },
       {
@@ -1562,6 +1562,7 @@
         "description": "Retrieve data since the specified season.",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -1573,8 +1574,7 @@
           "Apr 2026",
           "Mar 2026",
           "Feb 2026",
-          "Jan 2026",
-          "Dec 2025"
+          "Jan 2026"
         ]
       },
       {
@@ -1610,6 +1610,7 @@
         "description": "Retrieve data since the specified season.",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -1626,8 +1627,7 @@
           "Oct 2025",
           "Sep 2025",
           "Aug 2025",
-          "Jul 2025",
-          "Jun 2025"
+          "Jul 2025"
         ]
       },
       {
@@ -1684,6 +1684,7 @@
         "description": "Retrieve data since the specified season.",
         "type": "String",
         "choices": [
+          "Since Dec 2026",
           "Since Nov 2026",
           "Since Oct 2026",
           "Since Sep 2026",
@@ -1700,8 +1701,7 @@
           "Since Oct 2025",
           "Since Sep 2025",
           "Since Aug 2025",
-          "Since Jul 2025",
-          "Since Jun 2025"
+          "Since Jul 2025"
         ]
       },
       {
@@ -1745,6 +1745,7 @@
         "description": "Retrieve data since the specified season.",
         "type": "String",
         "choices": [
+          "30 Nov – 28 Dec 2026",
           "2 Nov – 30 Nov 2026",
           "5 Oct – 2 Nov 2026",
           "7 Sep – 5 Oct 2026",
@@ -1761,8 +1762,7 @@
           "3 Nov – 1 Dec 2025",
           "6 Oct – 3 Nov 2025",
           "25 Aug – 6 Oct 2025",
-          "28 Jul – 25 Aug 2025",
-          "30 Jun – 28 Jul 2025"
+          "28 Jul – 25 Aug 2025"
         ]
       },
       {
@@ -1988,14 +1988,8 @@
         ]
       },
       {
-        "name": "clan",
-        "description": "For boosted or restricted: limit to one clan. Defaults to all server clans.",
-        "type": "String",
-        "choices": []
-      },
-      {
         "name": "boost_factor",
-        "description": "For boosted mode: how many times the odds for clan members. Default 2.",
+        "description": "Boosted mode only. Tickets each clan member gets, everyone else gets 1. Default 2.",
         "type": "Integer",
         "choices": []
       },
@@ -2192,6 +2186,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "30 Nov – 28 Dec 2026",
           "2 Nov – 30 Nov 2026",
           "5 Oct – 2 Nov 2026",
           "7 Sep – 5 Oct 2026",
@@ -2208,8 +2203,7 @@
           "3 Nov – 1 Dec 2025",
           "6 Oct – 3 Nov 2025",
           "25 Aug – 6 Oct 2025",
-          "28 Jul – 25 Aug 2025",
-          "30 Jun – 28 Jul 2025"
+          "28 Jul – 25 Aug 2025"
         ]
       }
     ]
@@ -2230,6 +2224,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "30 Nov – 28 Dec 2026",
           "2 Nov – 30 Nov 2026",
           "5 Oct – 2 Nov 2026",
           "7 Sep – 5 Oct 2026",
@@ -2246,8 +2241,7 @@
           "3 Nov – 1 Dec 2025",
           "6 Oct – 3 Nov 2025",
           "25 Aug – 6 Oct 2025",
-          "28 Jul – 25 Aug 2025",
-          "30 Jun – 28 Jul 2025"
+          "28 Jul – 25 Aug 2025"
         ]
       }
     ]
@@ -2268,6 +2262,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "30 Nov – 28 Dec 2026",
           "2 Nov – 30 Nov 2026",
           "5 Oct – 2 Nov 2026",
           "7 Sep – 5 Oct 2026",
@@ -2284,8 +2279,7 @@
           "3 Nov – 1 Dec 2025",
           "6 Oct – 3 Nov 2025",
           "25 Aug – 6 Oct 2025",
-          "28 Jul – 25 Aug 2025",
-          "30 Jun – 28 Jul 2025"
+          "28 Jul – 25 Aug 2025"
         ]
       }
     ]
@@ -2362,6 +2356,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "30 Nov – 28 Dec 2026",
           "2 Nov – 30 Nov 2026",
           "5 Oct – 2 Nov 2026",
           "7 Sep – 5 Oct 2026",
@@ -2378,8 +2373,7 @@
           "3 Nov – 1 Dec 2025",
           "6 Oct – 3 Nov 2025",
           "25 Aug – 6 Oct 2025",
-          "28 Jul – 25 Aug 2025",
-          "30 Jun – 28 Jul 2025"
+          "28 Jul – 25 Aug 2025"
         ]
       },
       {
@@ -3738,6 +3732,7 @@
         "description": "Retrieve data since the specified season.",
         "type": "String",
         "choices": [
+          "Since Dec 2026",
           "Since Nov 2026",
           "Since Oct 2026",
           "Since Sep 2026",
@@ -3754,8 +3749,7 @@
           "Since Oct 2025",
           "Since Sep 2025",
           "Since Aug 2025",
-          "Since Jul 2025",
-          "Since Jun 2025"
+          "Since Jul 2025"
         ]
       },
       {
@@ -3858,6 +3852,7 @@
         "description": "Retrieve data since the specified season.",
         "type": "String",
         "choices": [
+          "Since Dec 2026",
           "Since Nov 2026",
           "Since Oct 2026",
           "Since Sep 2026",
@@ -3874,8 +3869,7 @@
           "Since Oct 2025",
           "Since Sep 2025",
           "Since Aug 2025",
-          "Since Jul 2025",
-          "Since Jun 2025"
+          "Since Jul 2025"
         ]
       },
       {
@@ -3917,6 +3911,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -3933,8 +3928,7 @@
           "Oct 2025",
           "Sep 2025",
           "Aug 2025",
-          "Jul 2025",
-          "Jun 2025"
+          "Jul 2025"
         ]
       }
     ]
@@ -3955,6 +3949,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "30 Nov – 28 Dec 2026",
           "2 Nov – 30 Nov 2026",
           "5 Oct – 2 Nov 2026",
           "7 Sep – 5 Oct 2026",
@@ -3971,8 +3966,7 @@
           "3 Nov – 1 Dec 2025",
           "6 Oct – 3 Nov 2025",
           "25 Aug – 6 Oct 2025",
-          "28 Jul – 25 Aug 2025",
-          "30 Jun – 28 Jul 2025"
+          "28 Jul – 25 Aug 2025"
         ]
       }
     ]
@@ -3993,6 +3987,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "30 Nov – 28 Dec 2026",
           "2 Nov – 30 Nov 2026",
           "5 Oct – 2 Nov 2026",
           "7 Sep – 5 Oct 2026",
@@ -4009,8 +4004,7 @@
           "3 Nov – 1 Dec 2025",
           "6 Oct – 3 Nov 2025",
           "25 Aug – 6 Oct 2025",
-          "28 Jul – 25 Aug 2025",
-          "30 Jun – 28 Jul 2025"
+          "28 Jul – 25 Aug 2025"
         ]
       },
       {
@@ -4046,6 +4040,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -4062,8 +4057,7 @@
           "Oct 2025",
           "Sep 2025",
           "Aug 2025",
-          "Jul 2025",
-          "Jun 2025"
+          "Jul 2025"
         ]
       },
       {
@@ -4071,12 +4065,12 @@
         "description": "The week to show capital contributions for.",
         "type": "String",
         "choices": [
+          "11 Dec, 2026",
+          "04 Dec, 2026",
+          "27 Nov, 2026",
+          "20 Nov, 2026",
           "13 Nov, 2026",
-          "06 Nov, 2026",
-          "30 Oct, 2026",
-          "23 Oct, 2026",
-          "16 Oct, 2026",
-          "09 Oct, 2026"
+          "06 Nov, 2026"
         ]
       }
     ]
@@ -4097,12 +4091,12 @@
         "description": "Retrieve data for the specified raid weekend.",
         "type": "String",
         "choices": [
+          "11 Dec, 2026",
+          "04 Dec, 2026",
+          "27 Nov, 2026",
+          "20 Nov, 2026",
           "13 Nov, 2026",
-          "06 Nov, 2026",
-          "30 Oct, 2026",
-          "23 Oct, 2026",
-          "16 Oct, 2026",
-          "09 Oct, 2026"
+          "06 Nov, 2026"
         ]
       }
     ]
@@ -4117,6 +4111,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -4133,8 +4128,7 @@
           "Oct 2025",
           "Sep 2025",
           "Aug 2025",
-          "Jul 2025",
-          "Jun 2025"
+          "Jul 2025"
         ]
       },
       {
@@ -4181,6 +4175,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -4192,8 +4187,7 @@
           "Apr 2026",
           "Mar 2026",
           "Feb 2026",
-          "Jan 2026",
-          "Dec 2025"
+          "Jan 2026"
         ]
       },
       {
@@ -4227,6 +4221,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "30 Nov – 28 Dec 2026",
           "2 Nov – 30 Nov 2026",
           "5 Oct – 2 Nov 2026",
           "7 Sep – 5 Oct 2026",
@@ -4243,8 +4238,7 @@
           "3 Nov – 1 Dec 2025",
           "6 Oct – 3 Nov 2025",
           "25 Aug – 6 Oct 2025",
-          "28 Jul – 25 Aug 2025",
-          "30 Jun – 28 Jul 2025"
+          "28 Jul – 25 Aug 2025"
         ]
       },
       {
@@ -4295,6 +4289,7 @@
         "description": "Retrieve data since the specified season.",
         "type": "String",
         "choices": [
+          "Since Dec 2026",
           "Since Nov 2026",
           "Since Oct 2026",
           "Since Sep 2026",
@@ -4311,8 +4306,7 @@
           "Since Oct 2025",
           "Since Sep 2025",
           "Since Aug 2025",
-          "Since Jul 2025",
-          "Since Jun 2025"
+          "Since Jul 2025"
         ]
       }
     ]
@@ -4352,6 +4346,7 @@
         "description": "Retrieve data for the specified season.",
         "type": "String",
         "choices": [
+          "Dec 2026",
           "Nov 2026",
           "Oct 2026",
           "Sep 2026",
@@ -4368,8 +4363,7 @@
           "Oct 2025",
           "Sep 2025",
           "Aug 2025",
-          "Jul 2025",
-          "Jun 2025"
+          "Jul 2025"
         ]
       }
     ]
