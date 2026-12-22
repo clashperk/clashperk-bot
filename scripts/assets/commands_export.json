@@ -859,12 +859,12 @@
   },
   {
     "name": "bot-personalizer",
-    "description": "Change ClashPerk's avatar and nickname in your server.",
+    "description": "Change ClashPerk's avatar, nickname, banner and bio in your server.",
     "description_long": null,
     "options": [
       {
         "name": "opt_out",
-        "description": "Remove the custom avatar and nickname, or delete your custom bot.",
+        "description": "Remove the custom profile, or delete your custom bot.",
         "type": "Boolean",
         "choices": []
       }
@@ -936,12 +936,12 @@
         "description": "The week to show contributions for.",
         "type": "String",
         "choices": [
+          "18 Dec, 2026",
           "11 Dec, 2026",
           "04 Dec, 2026",
           "27 Nov, 2026",
           "20 Nov, 2026",
-          "13 Nov, 2026",
-          "06 Nov, 2026"
+          "13 Nov, 2026"
         ]
       }
     ]
@@ -968,12 +968,12 @@
         "description": "Retrieve data for the specified raid weekend.",
         "type": "String",
         "choices": [
+          "18 Dec, 2026",
           "11 Dec, 2026",
           "04 Dec, 2026",
           "27 Nov, 2026",
           "20 Nov, 2026",
-          "13 Nov, 2026",
-          "06 Nov, 2026"
+          "13 Nov, 2026"
         ]
       }
     ]
@@ -1908,6 +1908,52 @@
     ]
   },
   {
+    "name": "flag edit",
+    "description": "Change a flag's reason, points or expiry.",
+    "description_long": null,
+    "options": [
+      {
+        "name": "flag_type",
+        "description": "The type of the flag (ban or strike)",
+        "type": "String",
+        "choices": [
+          "Ban",
+          "Strike"
+        ]
+      },
+      {
+        "name": "player",
+        "description": "Show all flags against a player",
+        "type": "String",
+        "choices": []
+      },
+      {
+        "name": "flag_ref",
+        "description": "The flag ID, as /flag list shows it.",
+        "type": "String",
+        "choices": []
+      },
+      {
+        "name": "reason",
+        "description": "New reason for the flag.",
+        "type": "String",
+        "choices": []
+      },
+      {
+        "name": "flag_impact",
+        "description": "New number of points this flag counts as.",
+        "type": "Integer",
+        "choices": []
+      },
+      {
+        "name": "flag_expiry_days",
+        "description": "Days from now until it expires, 0 for never.",
+        "type": "Integer",
+        "choices": []
+      }
+    ]
+  },
+  {
     "name": "flag list",
     "description": "List all player flags.",
     "description_long": null,
@@ -2103,7 +2149,7 @@
   },
   {
     "name": "invite",
-    "description": "Get the bot invite and support server link.",
+    "description": "Get the bot invite and Support Discord link.",
     "description_long": null,
     "options": []
   },
@@ -4065,12 +4111,12 @@
         "description": "The week to show capital contributions for.",
         "type": "String",
         "choices": [
+          "18 Dec, 2026",
           "11 Dec, 2026",
           "04 Dec, 2026",
           "27 Nov, 2026",
           "20 Nov, 2026",
-          "13 Nov, 2026",
-          "06 Nov, 2026"
+          "13 Nov, 2026"
         ]
       }
     ]
@@ -4091,12 +4137,12 @@
         "description": "Retrieve data for the specified raid weekend.",
         "type": "String",
         "choices": [
+          "18 Dec, 2026",
           "11 Dec, 2026",
           "04 Dec, 2026",
           "27 Nov, 2026",
           "20 Nov, 2026",
-          "13 Nov, 2026",
-          "06 Nov, 2026"
+          "13 Nov, 2026"
         ]
       }
     ]
