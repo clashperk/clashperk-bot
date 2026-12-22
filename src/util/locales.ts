@@ -1558,7 +1558,7 @@ export const command = {
     }
   },
   invite: {
-    description: 'Get the bot invite and support server link.'
+    description: 'Get the bot invite and Support Discord link.'
   },
   redeem: {
     description: 'Redeem or manage a Patreon subscription. (if you wish to support us)',

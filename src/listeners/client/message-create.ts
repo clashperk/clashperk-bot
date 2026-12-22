@@ -231,7 +231,7 @@ export default class MessageCreateListener extends Listener {
     return { command, content, contents, question };
   }
 
-  /** Support server only. One question per member every 30 seconds, 6 a minute in the server. */
+  /** Support Discord only. One question per member every 30 seconds, 6 a minute in the server. */
   private async ask(message: Message<true>, question: string) {
     if (message.guildId !== SUPPORT_SERVER_ID) return;
     if (question.length < 5) return;

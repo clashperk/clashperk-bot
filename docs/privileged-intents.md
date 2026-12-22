@@ -135,7 +135,7 @@ Links to the member-join and role-sync demo videos.
   history.
 - **M3b, deletion requests:**
   > Users can remove their account links themselves with `/link delete`. For any other data, they
-  > can ask in our support server (https://discord.clashperk.com) or email contact@clashperk.com,
+  > can ask in our Support Discord (https://discord.clashperk.com) or email contact@clashperk.com,
   > both listed in our privacy policy, and we delete it within 30 days. Server admins can delete their server's settings,
   > rosters and ticket panels from the dashboard or with the matching commands.
 - **M3c, encrypted at rest?** **Yes**.
