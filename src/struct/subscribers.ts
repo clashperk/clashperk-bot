@@ -78,7 +78,7 @@ const hasTier = (patron: PatronPlan, tiers: string[]) =>
 export const hasCustomBotAccess = (patron: PatronPlan) =>
   (isGold(patron) && subscribedBeforeCutoff(patron)) || hasTier(patron, customBotTiers);
 
-/** Can change ClashPerk's avatar and nickname in their servers. */
+/** Can change ClashPerk's avatar, nickname, banner and bio in their servers. */
 export const hasProfileCustomizationAccess = (patron: PatronPlan) =>
   isGold(patron) || hasTier(patron, profileCustomizationTiers);
 

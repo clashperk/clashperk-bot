@@ -66,8 +66,8 @@ export default class SetupCustomBotCommand extends Command {
           canDeployBot ? '### Build your own Discord bot!' : '### Customize ClashPerk',
           '',
           canDeployBot
-            ? 'Personalize this bot to match your server. Choose a quick setup to update the avatar and nickname instantly, or deploy a fully branded bot with your own token.'
-            : "Give ClashPerk your own avatar and nickname in this server. It's ready in a few seconds.",
+            ? 'Personalize this bot to match your server. Use Profile Customization to change its avatar, nickname, banner and bio, or deploy a fully branded bot with your own token.'
+            : "Give ClashPerk its own avatar, nickname, banner and bio in this server. It's ready in a few seconds.",
           '',
           '[How to setup your personalized bot?](<https://docs.clashperk.com/features/bot-personalizer>)'
         ].join('\n')
@@ -78,7 +78,7 @@ export default class SetupCustomBotCommand extends Command {
       .addSeparatorComponents((s) => s.setSpacing(SeparatorSpacingSize.Small))
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
-          "### Profile Customization \nChange ClashPerk's **avatar** and **nickname** in this server. No token required."
+          "### Profile Customization \nChange ClashPerk's **avatar**, **nickname**, **banner** and **bio** in this server. No token required."
         )
       )
       .addActionRowComponents((r) =>

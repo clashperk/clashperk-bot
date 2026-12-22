@@ -1625,10 +1625,10 @@ export const command = {
     }
   },
   bot_personalizer: {
-    description: "Change ClashPerk's avatar and nickname in your server.",
+    description: "Change ClashPerk's avatar, nickname, banner and bio in your server.",
     options: {
       opt_out: {
-        description: 'Remove the custom avatar and nickname, or delete your custom bot.'
+        description: 'Remove the custom profile, or delete your custom bot.'
       }
     }
   }
