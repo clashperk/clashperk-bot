@@ -54,7 +54,7 @@ export default class SetupCustomBotCommand extends Command {
       return interaction.editReply(
         [
           `${EMOJIS.WRONG} You have already deployed a custom bot!`,
-          `\nContact us on [Support Server](<https://discord.gg/ppuppun>) for assistance.`
+          `\nContact us on [Support Discord](<https://discord.clashperk.com>) for assistance.`
         ].join('\n')
       );
     }
@@ -206,7 +206,7 @@ export default class SetupCustomBotCommand extends Command {
             );
 
           messages.push(
-            `\nContact us on [Support Server](<https://discord.gg/ppuppun>) for assistance.`
+            `\nContact us on [Support Discord](<https://discord.clashperk.com>) for assistance.`
           );
           return await modalSubmit.editReply(this.reply(messages.join('\n')));
         }
@@ -230,7 +230,7 @@ export default class SetupCustomBotCommand extends Command {
         if (!service) {
           messages.push(`${EMOJIS.WRONG} Failed to deploy application...`);
           messages.push(
-            `\nContact us on [Support Server](<https://discord.gg/ppuppun>) for assistance.`
+            `\nContact us on [Support Discord](<https://discord.clashperk.com>) for assistance.`
           );
           return await modalSubmit.editReply(this.reply(messages.join('\n')));
         }
@@ -238,7 +238,7 @@ export default class SetupCustomBotCommand extends Command {
         messages.push(`${EMOJIS.OK} Successfully deployed application! [took ${timeTaken()}]`);
         messages.push(`Last step is to invite the bot into our custom emoji servers.`);
         messages.push(
-          `Join [Support Server](<https://discord.gg/ppuppun>) and check <#1130139203213197434> for the list of the emoji servers.`
+          `Join the [Support Discord](<https://discord.clashperk.com>) and check <#1130139203213197434> for the list of the emoji servers.`
         );
         return modalSubmit.editReply(this.reply(messages.join('\n')));
       } catch (error) {

@@ -38,7 +38,7 @@ export default class InviteCommand extends Command {
           '',
           `**[Add to Discord](${getInviteLink(this.client.user.id)})**`,
           '',
-          `**[Support Server](https://discord.gg/ppuppun)** | **[Subscribe on Patreon](https://www.patreon.com/clashperk)** | **[X](${X_LINK})** | **[Reddit](${REDDIT_LINK})**`,
+          `**[Support Discord](https://discord.clashperk.com)** | **[Subscribe on Patreon](https://www.patreon.com/clashperk)** | **[X](${X_LINK})** | **[Reddit](${REDDIT_LINK})**`,
           '',
           additionalTexts.join('\n')
         ].join('\n')
