@@ -50,7 +50,7 @@ export const guildLimits: Record<string, number> = {
 /** The `status` of a subscription granted from the admin panel for a payment made elsewhere. */
 export const MANUAL_STATUS = 'manual';
 
-/** Gold members who subscribed from this date get Quick Customize only, not a custom bot. */
+/** Gold members who subscribed from this date get Profile Customization only, not a custom bot. */
 const CUSTOM_BOT_GOLD_CUTOFF = new Date('2026-12-01T00:00:00Z');
 
 const customBotTiers: string[] = [
@@ -59,7 +59,7 @@ const customBotTiers: string[] = [
   CustomScopes.CUSTOM_BOT
 ];
 
-const quickCustomizeTiers: string[] = [...customBotTiers, CustomTiers.LIFETIME];
+const profileCustomizationTiers: string[] = [...customBotTiers, CustomTiers.LIFETIME];
 
 type PatronPlan = Pick<PatreonMembersEntity, 'rewardId' | 'note' | 'createdAt'>;
 
@@ -79,8 +79,8 @@ export const hasCustomBotAccess = (patron: PatronPlan) =>
   (isGold(patron) && subscribedBeforeCutoff(patron)) || hasTier(patron, customBotTiers);
 
 /** Can change ClashPerk's avatar and nickname in their servers. */
-export const hasQuickCustomizeAccess = (patron: PatronPlan) =>
-  isGold(patron) || hasTier(patron, quickCustomizeTiers);
+export const hasProfileCustomizationAccess = (patron: PatronPlan) =>
+  isGold(patron) || hasTier(patron, profileCustomizationTiers);
 
 /** The special tier `/config` shows. A manual grant's note is its payment, so its tier is its plan. */
 const tierOf = (patron: PatreonMembersEntity) => {
@@ -428,7 +428,7 @@ export class Subscribers {
   /** After a plan change, takes away the customization the new plan doesn't include. */
   private async revokeCustomization(patron: PatreonMembersEntity) {
     if (!hasCustomBotAccess(patron)) await this.suspendCustomBotService(patron);
-    if (!hasQuickCustomizeAccess(patron)) await this.unsetBotProfiles(patron);
+    if (!hasProfileCustomizationAccess(patron)) await this.unsetBotProfiles(patron);
   }
 
   private async suspendCustomBotService(patron: PatreonMembersEntity) {
