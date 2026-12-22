@@ -114,7 +114,7 @@ export default class StatusCommand extends Command {
         inline: false
       },
       {
-        name: 'Status Page',
+        name: 'ClashPerk Status',
         value: 'https://status.clashperk.com',
         inline: false
       }
