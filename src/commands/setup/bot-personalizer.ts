@@ -19,7 +19,7 @@ import {
 } from 'discord.js';
 import moment from 'moment';
 import { Command } from '../../lib/handlers.js';
-import { hasCustomBotAccess, hasQuickCustomizeAccess } from '../../struct/subscribers.js';
+import { hasCustomBotAccess, hasProfileCustomizationAccess } from '../../struct/subscribers.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { createInteractionCollector } from '../../util/collectors.js';
 
@@ -78,14 +78,14 @@ export default class SetupCustomBotCommand extends Command {
       .addSeparatorComponents((s) => s.setSpacing(SeparatorSpacingSize.Small))
       .addTextDisplayComponents(
         new TextDisplayBuilder().setContent(
-          "### Quick Customize \nChange ClashPerk's **avatar** and **nickname** in this server. No token required."
+          "### Profile Customization \nChange ClashPerk's **avatar** and **nickname** in this server. No token required."
         )
       )
       .addActionRowComponents((r) =>
         r.addComponents(
           new ButtonBuilder()
             .setCustomId(customIds.customize)
-            .setLabel('Quick Customize')
+            .setLabel('Profile Customization')
             .setStyle(ButtonStyle.Secondary)
         )
       );
@@ -253,13 +253,15 @@ export default class SetupCustomBotCommand extends Command {
 
     const handleCustomize = async (action: ButtonInteraction<'cached'>) => {
       const isEligible =
-        patron && hasQuickCustomizeAccess(patron) && this.isAllowedGuild(patron, action.guildId);
+        patron &&
+        hasProfileCustomizationAccess(patron) &&
+        this.isAllowedGuild(patron, action.guildId);
       if (!isEligible) return fallbackMessage(action);
 
       const modalCustomId = this.client.uuid(action.user.id);
       const fieldIds = { avatar: 'avatar', nickname: 'nickname', bio: 'bio', banner: 'banner' };
 
-      const modal = new ModalBuilder().setCustomId(modalCustomId).setTitle('Quick Customize');
+      const modal = new ModalBuilder().setCustomId(modalCustomId).setTitle('Profile Customization');
 
       modal.addLabelComponents(
         new LabelBuilder()
