@@ -279,21 +279,22 @@ export interface LegendBattleCardPayload {
 }
 
 /**
- * A signed image-service URL that renders the card at `path`, so Discord fetches it and nothing is uploaded.
+ * A signed image-service URL that renders `card`, so Discord fetches it and nothing is uploaded.
+ * It ends in `<card>.jpeg` because phones save the image under the last segment, and a long name fails to save.
  * Null without CARD_URL_SECRET, or when the URL would be too long for Discord.
  */
-const signedCardURL = (path: string, payload: object) => {
+const signedCardURL = (group: 'capital' | 'legends', card: string, payload: object) => {
   const secret = process.env.CARD_URL_SECRET;
   if (!secret) return null;
 
   const signed = `v1.${deflateRawSync(JSON.stringify(payload), { level: 9 }).toString('base64url')}`;
   const signature = createHmac('sha256', secret).update(signed).digest('base64url').slice(0, 22);
-  const url = `${process.env.IMAGE_GEN_API_BASE_URL!}/${path}/${signed}.${signature}.jpeg`;
+  const url = `${process.env.IMAGE_GEN_API_BASE_URL!}/${group}/${signed}.${signature}/${card}.jpeg`;
   return url.length <= MAX_MEDIA_URL ? url : null;
 };
 
 export const legendBattleCardURL = (payload: LegendBattleCardPayload) =>
-  signedCardURL('legends/battle-card', payload);
+  signedCardURL('legends', 'battle-card', payload);
 
 interface RaidStats {
   totalLoot: number;
@@ -315,7 +316,7 @@ export interface RaidPerformanceCardPayload {
 }
 
 export const raidPerformanceCardURL = (payload: RaidPerformanceCardPayload) =>
-  signedCardURL('capital/raid-performance-card', payload);
+  signedCardURL('capital', 'raid-performance-card', payload);
 
 /** A card Discord fetches from a signed URL, or one to upload when there's no URL. */
 export type CardImage = { url: string } | { file: Buffer; name: string };
@@ -326,11 +327,13 @@ export const raidCard = async (
   name: string,
   payload: Record<string, string>
 ): Promise<CardImage> => {
-  const path = `capital/raid-${kind}-card`;
-  const url = signedCardURL(path, payload);
+  const url = signedCardURL('capital', `raid-${kind}-card`, payload);
   if (url) return { url };
 
-  const card = await fetchCard(`${path}?${new URLSearchParams(payload).toString()}`, name);
+  const card = await fetchCard(
+    `capital/raid-${kind}-card?${new URLSearchParams(payload).toString()}`,
+    name
+  );
   return { file: card.file, name: card.name };
 };
 
