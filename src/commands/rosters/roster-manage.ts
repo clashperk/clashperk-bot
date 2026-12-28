@@ -739,15 +739,17 @@ export default class RosterManageCommand extends Command {
       1: this.client.uuid(interaction.user.id),
       2: this.client.uuid(interaction.user.id)
     };
+    // Up to 4 roster menus of 25 fit next to the button row (Discord allows 5 rows).
+    const rosterSelectIds = Array.from({ length: 4 }, () => this.client.uuid(interaction.user.id));
     const customIds = {
       roster: this.client.uuid(interaction.user.id),
       category: this.client.uuid(interaction.user.id),
-      rosterSelect: this.client.uuid(interaction.user.id),
       categorySelect: this.client.uuid(interaction.user.id),
       confirm: this.client.uuid(interaction.user.id),
       deselect: this.client.uuid(interaction.user.id),
       user: this.client.uuid(interaction.user.id),
-      ...playerCustomIds
+      ...playerCustomIds,
+      ...Object.fromEntries(rosterSelectIds.map((id, i) => [`rosterSelect${i}`, id]))
     };
 
     const selected = {
@@ -1035,24 +1037,39 @@ export default class RosterManageCommand extends Command {
     };
 
     const chooseRoster = async (action: ButtonInteraction<'cached'>) => {
-      const rosterMenu = new StringSelectMenuBuilder()
-        .setMinValues(1)
-        .setPlaceholder('Select Roster')
-        .setCustomId(customIds.rosterSelect)
-        .setOptions(
-          rosters.slice(0, 25).map((roster) => ({
-            label: roster.name,
-            description: `${rosterClan(roster)}`,
-            value: roster._id.toHexString(),
-            default: selected.rosterId === roster._id.toHexString()
-          }))
-        );
-      const rosterMenuRow = new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(
-        rosterMenu
+      const menuRows = cluster(rosters.slice(0, 25 * rosterSelectIds.length), 25).map(
+        (chunk, i) => {
+          const placeholder =
+            rosters.length > 25
+              ? `Select Roster [${25 * i + 1} - ${25 * i + chunk.length}]`
+              : 'Select Roster';
+          const menu = new StringSelectMenuBuilder()
+            .setMinValues(1)
+            .setPlaceholder(placeholder)
+            .setCustomId(rosterSelectIds[i])
+            .setOptions(
+              chunk.map((roster) => ({
+                label: roster.name,
+                description: `${rosterClan(roster)}`,
+                value: roster._id.toHexString(),
+                default: selected.rosterId === roster._id.toHexString()
+              }))
+            );
+          return new ActionRowBuilder<StringSelectMenuBuilder>().addComponents(menu);
+        }
       );
 
+      const hidden = rosters.length - 25 * rosterSelectIds.length;
+      const content =
+        hidden > 0
+          ? `${hidden} older rosters aren't listed. Use ${this.client.commands.get('/roster manage')} with \`target_roster\` to pick one by name.`
+          : undefined;
+
       confirmButton.setDisabled(!(selected.playerTags.length && selected.targetRoster));
-      return action.update({ components: [rosterMenuRow, buttonRow] });
+      return action.update({
+        components: [...menuRows, buttonRow],
+        ...(content ? { content } : {})
+      });
     };
 
     const selectCategory = async (action: StringSelectMenuInteraction<'cached'>) => {
@@ -1113,7 +1130,7 @@ export default class RosterManageCommand extends Command {
       onSelect: (action) => {
         if (action.customId === customIds.categorySelect) return selectCategory(action);
         if (Object.values(playerCustomIds).includes(action.customId)) return selectPlayers(action);
-        if (action.customId === customIds.rosterSelect) return selectRoster(action);
+        if (rosterSelectIds.includes(action.customId)) return selectRoster(action);
       },
       onUserSelect(interaction) {
         if (interaction.customId === customIds.user) return selectUser(interaction);

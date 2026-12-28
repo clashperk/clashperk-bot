@@ -3,7 +3,6 @@ import { command, common } from '../../src/util/locales.js';
 import {
   getCWLSeasonIds,
   getMonthChoices,
-  getRaidWeekIds,
   getSeasonSinceIds,
   getLeagueSeasonChoices,
   guildInstallable,
@@ -340,7 +339,7 @@ export const SUMMARY_COMMAND: RESTPostAPIApplicationCommandsJSONBody = {
           type: ApplicationCommandOptionType.String,
           description: common.options.week.description,
           description_localizations: translation('common.options.week.description'),
-          choices: getRaidWeekIds()
+          autocomplete: true
         }
       ]
     },
@@ -374,7 +373,7 @@ export const SUMMARY_COMMAND: RESTPostAPIApplicationCommandsJSONBody = {
           ),
           type: ApplicationCommandOptionType.String,
           required: false,
-          choices: getRaidWeekIds()
+          autocomplete: true
         }
       ]
     },

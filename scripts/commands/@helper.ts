@@ -44,18 +44,6 @@ export function getSeasonSinceIds() {
   return getMonthChoices().map((month) => ({ name: `Since ${month.name}`, value: month.value }));
 }
 
-export function getRaidWeekIds() {
-  const weekIds: { name: string; value: string }[] = [];
-  const friday = moment().endOf('month').day('Friday').startOf('day');
-  while (weekIds.length < 6) {
-    if (friday.toDate().getTime() < Date.now()) {
-      weekIds.push({ name: friday.format('DD MMM, YYYY'), value: friday.format('YYYY-MM-DD') });
-    }
-    friday.subtract(7, 'd');
-  }
-  return weekIds;
-}
-
 export const channelTypes: Exclude<
   ChannelType,
   ChannelType.DM | ChannelType.GuildDirectory | ChannelType.GroupDM

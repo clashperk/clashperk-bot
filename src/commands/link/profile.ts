@@ -8,7 +8,6 @@ import {
   ButtonStyle,
   CommandInteraction,
   EmbedBuilder,
-  embedLength,
   MessageFlags,
   User
 } from 'discord.js';
@@ -18,6 +17,7 @@ import { EMOJIS, HEROES, TOWN_HALLS } from '../../util/emojis.js';
 import {
   dashboardButton,
   dashboardRow,
+  fieldPages,
   getExportComponents,
   sumHeroes
 } from '../../util/helper.js';
@@ -179,21 +179,12 @@ export default class ProfileCommand extends Command {
       });
     });
 
-    // Accounts with many hero emojis and long names overflow 6000 chars well before 15 fields.
-    const embeds: EmbedBuilder[] = [embed];
-    let page = embed;
-    for (const { field, values } of _fields) {
-      const value = [field, ...values].join('\n');
-      const count = page.data.fields?.length ?? 0;
-      const name = count === 0 ? `**Player Accounts (${playerTags.length})**` : '\u200b';
-      if (count >= 15 || embedLength(page.data) + name.length + value.length > 6000) {
-        page = new EmbedBuilder(embed.toJSON()).setDescription(null).setFields();
-        embeds.push(page);
-        page.addFields({ name: `**Player Accounts (${playerTags.length})**`, value });
-      } else {
-        page.addFields({ name, value });
-      }
-    }
+    const pages = fieldPages(
+      embed,
+      `**Player Accounts (${playerTags.length})**`,
+      _fields.map(({ field, values }) => [field, ...values].join('\n'))
+    );
+    const embeds = pages.length ? pages : [embed];
 
     if (!interaction.inCachedGuild()) {
       for (const embed of embeds) {
@@ -228,7 +219,7 @@ export default class ProfileCommand extends Command {
       );
     }
 
-    const message = await interaction.editReply({ embeds: [embed], components: [row] });
+    const message = await interaction.editReply({ embeds: [embeds[0]], components: [row] });
     createInteractionCollector({
       interaction,
       customIds,

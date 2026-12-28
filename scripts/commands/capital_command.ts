@@ -1,6 +1,6 @@
 import { ApplicationCommandOptionType, RESTPostAPIApplicationCommandsJSONBody } from 'discord.js';
 import { command, common } from '../../src/util/locales.js';
-import { getRaidWeekIds, translation, guildInstallable } from './@helper.js';
+import { translation, guildInstallable } from './@helper.js';
 
 export const CAPITAL_COMMAND: RESTPostAPIApplicationCommandsJSONBody = {
   name: 'capital',
@@ -35,7 +35,7 @@ export const CAPITAL_COMMAND: RESTPostAPIApplicationCommandsJSONBody = {
           description_localizations: translation('common.options.week.description'),
           type: ApplicationCommandOptionType.String,
           required: false,
-          choices: getRaidWeekIds()
+          autocomplete: true
         }
       ]
     },
@@ -68,7 +68,7 @@ export const CAPITAL_COMMAND: RESTPostAPIApplicationCommandsJSONBody = {
           ),
           type: ApplicationCommandOptionType.String,
           required: false,
-          choices: getRaidWeekIds()
+          autocomplete: true
         }
       ]
     }
