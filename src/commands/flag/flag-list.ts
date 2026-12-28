@@ -11,11 +11,10 @@ import {
   time
 } from 'discord.js';
 import { ObjectId, WithId } from 'mongodb';
-import { cluster } from 'radash';
 import { Args, Command } from '../../lib/handlers.js';
 import { FlagSource, flagPoints, flagSourceText } from '../../helper/flags.helper.js';
 import { EMOJIS } from '../../util/emojis.js';
-import { dashboardButton, hexToNanoId } from '../../util/helper.js';
+import { dashboardButton, fieldPages, hexToNanoId } from '../../util/helper.js';
 
 export default class FlagListCommand extends Command {
   public constructor() {
@@ -93,29 +92,20 @@ export default class FlagListCommand extends Command {
 
     if (!result.length) return this.emptyFallback(interaction, args);
 
-    const embeds: EmbedBuilder[] = [];
-
-    cluster(result, 15).forEach((chunk) => {
-      const embed = new EmbedBuilder().setColor(this.client.embed(interaction));
-      embed.setTitle(`Flags`);
-      chunk.forEach((flag, itemIndex) => {
-        const reason = `Reason: ${escapeMarkdown(flag.reason.slice(0, 256))}${flag.reason.length > 256 ? '...' : ''}`;
-        embed.addFields({
-          name:
-            itemIndex === 0
-              ? `${args.flag_type === 'strike' ? 'Strike' : 'Ban'} List (Total ${result.length})`
-              : '\u200b',
-          value: [
-            `\u200e[${escapeMarkdown(flag.name)} (${flag.tag})](http://cprk.us/p/${flag.tag.replace('#', '')})`,
-            `\`${hexToNanoId(flag._id)}\` · ${flagPoints(flag.flagImpact)}`,
-            `Created ${time(flag.createdAt, 'R')}, ${flag.source ? flagSourceText(flag.source) : `by ${flag.username}`}`,
-            flag.expiresAt ? `Expires on ${time(flag.expiresAt, 'd')}\n${reason}` : `${reason}`
-          ].join('\n')
-        });
-      });
-      if (args.playerTags.length) embed.setFooter({ text: `^clans filter applied` });
-      embeds.push(embed);
+    const values = result.map((flag) => {
+      const reason = `Reason: ${escapeMarkdown(flag.reason.slice(0, 256))}${flag.reason.length > 256 ? '...' : ''}`;
+      return [
+        `\u200e[${escapeMarkdown(flag.name)} (${flag.tag})](http://cprk.us/p/${flag.tag.replace('#', '')})`,
+        `\`${hexToNanoId(flag._id)}\` · ${flagPoints(flag.flagImpact)}`,
+        `Created ${time(flag.createdAt, 'R')}, ${flag.source ? flagSourceText(flag.source) : `by ${flag.username}`}`,
+        flag.expiresAt ? `Expires on ${time(flag.expiresAt, 'd')}\n${reason}` : `${reason}`
+      ].join('\n');
     });
+    const embeds = fieldPages(
+      this.flagsEmbed(interaction, args.playerTags),
+      this.listHeader(args.flag_type, result.length),
+      values
+    );
 
     return this.dynamicPagination(interaction, embeds, args);
   }
@@ -184,37 +174,38 @@ export default class FlagListCommand extends Command {
 
     if (!result.length) return this.emptyFallback(interaction, args);
 
-    const embeds: EmbedBuilder[] = [];
-
-    cluster(result, 15).forEach((chunk) => {
-      const embed = new EmbedBuilder().setColor(this.client.embed(interaction));
-      embed.setTitle(`Flags`);
-      chunk.forEach((flag, itemIndex) => {
-        embed.addFields({
-          name:
-            itemIndex === 0
-              ? `${args.flag_type === 'strike' ? 'Strike' : 'Ban'} List (Total ${result.length})`
-              : '\u200b',
-          value: [
-            `\u200e[${escapeMarkdown(flag.name)} (${flag.tag})](http://cprk.us/p/${flag.tag.replace('#', '')})`,
-            `**Total ${flag.count} flag${flag.count === 1 ? '' : 's'}, ${flagPoints(flag.flagImpact)}**`,
-            `**Last ${5} Flags (${flag.count})**`,
-            flag.flags
-              .slice(0, 5)
-              .map(({ createdAt, reason, _id, flagImpact, source }) => {
-                const _reason = reason.slice(0, 100);
-                const auto = source ? ` (${flagSourceText(source)})` : '';
-                return `${time(createdAt, 'd')} - \`${hexToNanoId(_id)}\` - ${flagPoints(flagImpact)} - ${_reason}${auto}`;
-              })
-              .join('\n')
-          ].join('\n')
-        });
-      });
-      if (args.playerTags.length) embed.setFooter({ text: `^clans filter applied` });
-      embeds.push(embed);
-    });
+    const values = result.map((flag) =>
+      [
+        `\u200e[${escapeMarkdown(flag.name)} (${flag.tag})](http://cprk.us/p/${flag.tag.replace('#', '')})`,
+        `**Total ${flag.count} flag${flag.count === 1 ? '' : 's'}, ${flagPoints(flag.flagImpact)}**`,
+        `**Last ${5} Flags (${flag.count})**`,
+        flag.flags
+          .slice(0, 5)
+          .map(({ createdAt, reason, _id, flagImpact, source }) => {
+            const _reason = reason.slice(0, 100);
+            const auto = source ? ` (${flagSourceText(source)})` : '';
+            return `${time(createdAt, 'd')} - \`${hexToNanoId(_id)}\` - ${flagPoints(flagImpact)} - ${_reason}${auto}`;
+          })
+          .join('\n')
+      ].join('\n')
+    );
+    const embeds = fieldPages(
+      this.flagsEmbed(interaction, args.playerTags),
+      this.listHeader(args.flag_type, result.length),
+      values
+    );
 
     return this.dynamicPagination(interaction, embeds, args);
+  }
+
+  private flagsEmbed(interaction: CommandInteraction<'cached'>, playerTags: string[]) {
+    const embed = new EmbedBuilder().setColor(this.client.embed(interaction)).setTitle('Flags');
+    if (playerTags.length) embed.setFooter({ text: '^clans filter applied' });
+    return embed;
+  }
+
+  private listHeader(flagType: 'strike' | 'ban', total: number) {
+    return `${flagType === 'strike' ? 'Strike' : 'Ban'} List (Total ${total})`;
   }
 
   private async filterByPlayerTag(

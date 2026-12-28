@@ -5,6 +5,8 @@ import {
   ButtonInteraction,
   ButtonStyle,
   ComponentType,
+  EmbedBuilder,
+  embedLength,
   StringSelectMenuBuilder
 } from 'discord.js';
 import { ObjectId } from 'mongodb';
@@ -30,6 +32,32 @@ export const dashboardButton = (path: string, campaign: string, label = 'Open in
     .setLabel(label)
     .setStyle(ButtonStyle.Link)
     .setURL(dashboardLink(path, campaign));
+
+/**
+ * Copies of `base` holding `values` as fields, `header` naming the first field of each page.
+ * A page stays under Discord's 6000-character embed limit. Only the first page keeps the description.
+ */
+export const fieldPages = (
+  base: EmbedBuilder,
+  header: string,
+  values: string[],
+  maxFields = 15
+) => {
+  const pages: EmbedBuilder[] = [];
+  for (const text of values) {
+    const value = text.slice(0, 1024);
+    const page = pages.at(-1);
+    const count = page?.data.fields?.length ?? 0;
+    if (page && count < maxFields && embedLength(page.data) + 1 + value.length <= 6000) {
+      page.addFields({ name: '\u200b', value });
+      continue;
+    }
+    const next = new EmbedBuilder(base.toJSON()).setFields({ name: header, value });
+    if (page) next.setDescription(null);
+    pages.push(next);
+  }
+  return pages;
+};
 
 /** `dashboardButton` on a row of its own. */
 export const dashboardRow = (...args: Parameters<typeof dashboardButton>) =>

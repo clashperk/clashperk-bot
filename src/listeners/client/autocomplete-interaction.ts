@@ -16,6 +16,7 @@ import {
 import { Listener } from '../../lib/handlers.js';
 import Google from '../../struct/google.js';
 import { IRoster, IRosterCategory, rosterLabel } from '../../struct/roster-manager.js';
+import { Util } from '../../util/toolkit.js';
 
 const ranges: Record<string, number> = {
   'clan-wars': ms('46h'),
@@ -215,6 +216,9 @@ export default class AutocompleteInteractionListener extends Listener {
       case 'timezone': {
         return this.timezoneAutocomplete(interaction, focused);
       }
+      case 'week': {
+        return this.raidWeekAutocomplete(interaction, query);
+      }
       case 'command': {
         return this.client.autocomplete.commandsAutocomplete(interaction, focused);
       }
@@ -258,6 +262,14 @@ export default class AutocompleteInteractionListener extends Listener {
     return interaction.respond(
       panels.map((p) => ({ value: p.name as string, name: p.name as string }))
     );
+  }
+
+  private raidWeekAutocomplete(interaction: AutocompleteInteraction, query?: string) {
+    const text = query?.toLowerCase();
+    const weeks = Util.getRaidWeeks(14).filter(
+      (week) => !text || week.name.toLowerCase().includes(text) || week.value.includes(text)
+    );
+    return interaction.respond(weeks);
   }
 
   private async timezoneAutocomplete(interaction: AutocompleteInteraction, focused: string) {

@@ -234,16 +234,21 @@ export class Util extends CocUtil {
     return moment.utc(monthId, 'YYYY-MM').format('MMM YYYY');
   }
 
-  public static getWeekIds(limit = 6) {
-    const weekIds: { name: string; value: string }[] = [];
+  /** Started raid weekends, newest first, named like "26 Dec, 2026". */
+  public static getRaidWeeks(limit = 6) {
+    const weeks: { name: string; value: string }[] = [];
     const friday = moment().endOf('month').day('Friday').startOf('day');
-    while (weekIds.length < limit) {
+    while (weeks.length < limit) {
       if (friday.toDate().getTime() < Date.now()) {
-        weekIds.push({ name: friday.format('DD MMM, YYYY'), value: friday.format('YYYY-MM-DD') });
+        weeks.push({ name: friday.format('DD MMM, YYYY'), value: friday.format('YYYY-MM-DD') });
       }
       friday.subtract(7, 'd');
     }
-    return weekIds.map((d) => d.value);
+    return weeks;
+  }
+
+  public static getWeekIds(limit = 6) {
+    return Util.getRaidWeeks(limit).map((week) => week.value);
   }
 
   /** The league season before the current one. */
