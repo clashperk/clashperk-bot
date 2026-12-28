@@ -4,7 +4,6 @@ import { ACTIVITY_COMMAND } from './commands/activity_command.js';
 import { ALIAS_COMMAND } from './commands/alias_command.js';
 import { ARMY_COMMAND } from './commands/army_command.js';
 import { ASK_COMMAND } from './commands/ask_command.js';
-import { ATTACKS_COMMAND } from './commands/attacks_command.js';
 import { AUTOROLE_COMMAND } from './commands/autorole_command.js';
 import { BOOSTS_COMMAND } from './commands/boosts_command.js';
 import { BOT_PERSONALIZER_COMMAND } from './commands/bot_personalizer_command.js';
@@ -76,7 +75,7 @@ export const COMMANDS: RESTPostAPIApplicationCommandsJSONBody[] = [
   ACTIVITY_COMMAND,
   CLAN_GAMES_COMMAND,
   CAPITAL_COMMAND,
-  ATTACKS_COMMAND,
+  // /attacks and /summary attacks stay hidden while the API returns 0 attackWins for most players (#723).
   MEMBERS_COMMAND,
   STATS_COMMAND,
   DONATIONS_COMMAND,
