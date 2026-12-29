@@ -196,30 +196,6 @@ export const SUMMARY_COMMAND: RESTPostAPIApplicationCommandsJSONBody = {
       ]
     },
     {
-      name: 'attacks',
-      description: command.summary.attacks.description,
-      description_localizations: translation('command.summary.attacks.description'),
-      type: ApplicationCommandOptionType.Subcommand,
-      options: [
-        {
-          name: 'clans',
-          required: false,
-          autocomplete: true,
-          type: ApplicationCommandOptionType.String,
-          description: common.options.clan.tag.description,
-          description_localizations: translation('common.options.clan.tag.description')
-        },
-        {
-          name: 'season',
-          required: false,
-          type: ApplicationCommandOptionType.String,
-          description: common.options.season.description,
-          description_localizations: translation('common.options.season.description'),
-          choices: getLeagueSeasonChoices()
-        }
-      ]
-    },
-    {
       name: 'trophies',
       description: command.summary.trophies.description,
       description_localizations: translation('command.summary.trophies.description'),
