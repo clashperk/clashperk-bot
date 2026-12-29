@@ -8,7 +8,10 @@ import { userAgent } from '../util/user-agent.js';
 import { Api, ErrorResponseDto, HttpClient } from './generated.js';
 
 /** Endpoints that answer with 404 as a normal "no data" result, not as a failure. */
-const EXPECTED_NOT_FOUND = [/^\/legends\/[^/]+\/estimate-rank$/];
+const EXPECTED_NOT_FOUND = [
+  /^\/legends\/[^/]+\/estimate-rank$/,
+  /^\/wars\/[^/]+\/clan-war-leagues\/seasons\/[^/]+$/
+];
 
 /** Codes that don't say what went wrong, so a 4xx with one of them may be a bug. */
 const GENERIC_ERROR_CODES = new Set<string>([
