@@ -3,10 +3,9 @@ import { ButtonInteraction, CommandInteraction, EmbedBuilder, User } from 'disco
 import moment from 'moment';
 import { Command } from '../../lib/handlers.js';
 import { CreateGoogleSheet, createGoogleSheet } from '../../struct/google.js';
-import { getExportComponents } from '../../util/helper.js';
+import { fieldPages, getExportComponents } from '../../util/helper.js';
 import { handlePagination } from '../../util/pagination.js';
 import { Util } from '../../util/toolkit.js';
-import { cluster } from 'radash';
 
 export default class LootHistoryCommand extends Command {
   public constructor() {
@@ -123,33 +122,26 @@ export default class LootHistoryCommand extends Command {
       ])
       .toArray();
 
-    const embeds: EmbedBuilder[] = [];
-
-    for (const chunk of cluster(result, 12)) {
-      const embed = new EmbedBuilder();
-      embed.setColor(this.client.embed(interaction));
-      embed.setTitle('Loot History (last 12 months)');
-
-      chunk.forEach(({ name, tag, seasons }) => {
-        embed.addFields({
-          name: `${name} (${tag})`,
-          value: [
-            '```',
-            `\u200e${'GOLD'.padStart(7, ' ')} ${'ELIXIR'.padStart(7, ' ')} ${'DARK'.padStart(7, ' ')}    SEASON`,
-            seasons
-              .map((season) => {
-                const _gold = Util.formatNumber(season.goldLoot).padStart(7, ' ');
-                const _elixir = Util.formatNumber(season.elixirLoot).padStart(7, ' ');
-                const _dark = Util.formatNumber(season.darkLoot).padStart(7, ' ');
-                return `${_gold} ${_elixir} ${_dark}  ${Util.leagueSeasonShortLabel(season.season)}`;
-              })
-              .join('\n'),
-            '```'
-          ].join('\n')
-        });
-      });
-      embeds.push(embed);
-    }
+    const base = new EmbedBuilder()
+      .setColor(this.client.embed(interaction))
+      .setTitle('Loot History (last 12 months)');
+    const fields = result.map(({ name, tag, seasons }) => ({
+      name: `${name} (${tag})`,
+      value: [
+        '```',
+        `\u200e${'GOLD'.padStart(7, ' ')} ${'ELIXIR'.padStart(7, ' ')} ${'DARK'.padStart(7, ' ')}    SEASON`,
+        seasons
+          .map((season) => {
+            const _gold = Util.formatNumber(season.goldLoot).padStart(7, ' ');
+            const _elixir = Util.formatNumber(season.elixirLoot).padStart(7, ' ');
+            const _dark = Util.formatNumber(season.darkLoot).padStart(7, ' ');
+            return `${_gold} ${_elixir} ${_dark}  ${Util.leagueSeasonShortLabel(season.season)}`;
+          })
+          .join('\n'),
+        '```'
+      ].join('\n')
+    }));
+    const embeds = fieldPages(base, fields, { maxFields: 12 });
 
     return { embeds, result };
   }

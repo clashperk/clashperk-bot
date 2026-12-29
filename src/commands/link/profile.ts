@@ -181,8 +181,8 @@ export default class ProfileCommand extends Command {
 
     const pages = fieldPages(
       embed,
-      `**Player Accounts (${playerTags.length})**`,
-      _fields.map(({ field, values }) => [field, ...values].join('\n'))
+      _fields.map(({ field, values }) => ({ value: [field, ...values].join('\n') })),
+      { header: `**Player Accounts (${playerTags.length})**` }
     );
     const embeds = pages.length ? pages : [embed];
 

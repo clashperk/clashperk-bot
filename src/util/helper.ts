@@ -34,25 +34,25 @@ export const dashboardButton = (path: string, campaign: string, label = 'Open in
     .setURL(dashboardLink(path, campaign));
 
 /**
- * Copies of `base` holding `values` as fields, `header` naming the first field of each page.
- * A page stays under Discord's 6000-character embed limit. Only the first page keeps the description.
+ * Copies of `base` holding `fields`, each page under Discord's 6000-character embed limit and `maxFields`.
+ * With `header`, the first field of every page is named `header`. Only the first page keeps the description.
  */
 export const fieldPages = (
   base: EmbedBuilder,
-  header: string,
-  values: string[],
-  maxFields = 15
+  fields: { name?: string; value: string }[],
+  { header, maxFields = 15 }: { header?: string; maxFields?: number } = {}
 ) => {
   const pages: EmbedBuilder[] = [];
-  for (const text of values) {
-    const value = text.slice(0, 1024);
+  for (const field of fields) {
+    const value = field.value.slice(0, 1024);
+    const name = (field.name ?? '\u200b').slice(0, 256);
     const page = pages.at(-1);
     const count = page?.data.fields?.length ?? 0;
-    if (page && count < maxFields && embedLength(page.data) + 1 + value.length <= 6000) {
-      page.addFields({ name: '\u200b', value });
+    if (page && count < maxFields && embedLength(page.data) + name.length + value.length <= 6000) {
+      page.addFields({ name, value });
       continue;
     }
-    const next = new EmbedBuilder(base.toJSON()).setFields({ name: header, value });
+    const next = new EmbedBuilder(base.toJSON()).setFields({ name: header ?? name, value });
     if (page) next.setDescription(null);
     pages.push(next);
   }
