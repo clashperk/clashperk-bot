@@ -103,8 +103,8 @@ export default class FlagListCommand extends Command {
     });
     const embeds = fieldPages(
       this.flagsEmbed(interaction, args.playerTags),
-      this.listHeader(args.flag_type, result.length),
-      values
+      values.map((value) => ({ value })),
+      { header: this.listHeader(args.flag_type, result.length) }
     );
 
     return this.dynamicPagination(interaction, embeds, args);
@@ -191,8 +191,8 @@ export default class FlagListCommand extends Command {
     );
     const embeds = fieldPages(
       this.flagsEmbed(interaction, args.playerTags),
-      this.listHeader(args.flag_type, result.length),
-      values
+      values.map((value) => ({ value })),
+      { header: this.listHeader(args.flag_type, result.length) }
     );
 
     return this.dynamicPagination(interaction, embeds, args);
