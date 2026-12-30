@@ -83,7 +83,7 @@
     "eslint-config-prettier": "^10.2.0",
     "eslint-plugin-prettier": "^5.5.7",
     "globals": "^17.15.1",
-    "knip": "^5.66.2",
+    "knip": "^6.59.0",
     "prettier": "^3.10.3",
     "rimraf": "^6.0.1",
     "swagger-typescript-api": "^13.12.2",
