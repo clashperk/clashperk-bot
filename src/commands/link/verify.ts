@@ -50,7 +50,10 @@ export default class VerifyPlayerCommand extends Command {
     }
     if (result === 'limit_reached') {
       return interaction.editReply(
-        this.i18n('command.link.create.max_limit', { lng: interaction.locale })
+        this.i18n('command.link.create.max_limit', {
+          lng: interaction.locale,
+          command: this.client.commands.VERIFY
+        })
       );
     }
     if (result === 'failed') {

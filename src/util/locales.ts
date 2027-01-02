@@ -826,7 +826,8 @@ export const command = {
       link_exists: '{{player}} is already linked.',
       already_linked:
         '{{player}} is already linked to another user. If you own this account, please use the {{command}} command.',
-      max_limit: 'The maximum account limit has been reached. (25 accounts/user)'
+      max_limit:
+        'The limit of 25 linked accounts is reached. Accounts verified with {{command}} can still be linked. Otherwise, unlink one first.'
     },
     delete: {
       description: 'Deletes a player account/clan from a Discord account.',
