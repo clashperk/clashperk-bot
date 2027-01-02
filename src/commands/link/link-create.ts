@@ -184,13 +184,15 @@ export default class LinkCreateCommand extends Command {
       }
     );
 
-    const result = await createPlayerLink({
-      actorId: interaction.user.id,
-      userId: member.id,
-      playerTag: player.tag
-    });
-    const saved =
-      result === 'ok' && (!isDef || (await setDefaultPlayerLink(member.id, player.tag)));
+    // An account the member already owns only needs the default moved.
+    const linked =
+      link?.userId === member.id ||
+      (await createPlayerLink({
+        actorId: interaction.user.id,
+        userId: member.id,
+        playerTag: player.tag
+      })) === 'ok';
+    const saved = linked && (!isDef || (await setDefaultPlayerLink(member.id, player.tag)));
     if (!saved) {
       return interaction.editReply(
         this.i18n('common.something_went_wrong', { lng: interaction.locale })

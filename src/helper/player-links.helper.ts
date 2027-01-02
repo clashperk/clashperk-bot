@@ -1,9 +1,10 @@
-import { AxiosError } from 'axios';
+import { isAxiosError } from 'axios';
 import { api, encode } from '../api/axios.js';
 
 export type PlayerLinkResult = 'ok' | 'invalid_token' | 'failed';
 
-const statusOf = (error: unknown) => (error as AxiosError).response?.status;
+const errorCodeOf = (error: unknown) =>
+  isAxiosError<{ code?: string }>(error) ? error.response?.data?.code : undefined;
 
 /**
  * Links a player through the API, which also updates cocdiscord.link for verified links.
@@ -23,8 +24,7 @@ export async function createPlayerLink(input: {
     );
     return 'ok';
   } catch (error) {
-    // The player was found first, so a 404 with a token means the game refused the token.
-    return apiToken && statusOf(error) === 404 ? 'invalid_token' : 'failed';
+    return errorCodeOf(error) === 'PLAYER_TOKEN_INVALID' ? 'invalid_token' : 'failed';
   }
 }
 
