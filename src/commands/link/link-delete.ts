@@ -40,7 +40,7 @@ export default class LinkDeleteCommand extends Command {
 
     if (!playerTag) return null;
 
-    const member = await this.getMember(playerTag, interaction);
+    const member = await this.getMember(playerTag);
     if (!member) {
       return interaction.editReply(
         this.i18n('common.no_match_found', { lng: interaction.locale, tag: `**${playerTag}**` })
@@ -107,11 +107,10 @@ export default class LinkDeleteCommand extends Command {
   }
 
   private async unlinkPlayer(userId: string, tag: string) {
-    const link = await this.client.coc.unlinkPlayerTag(tag);
     const value = await this.client.db
       .collection(Collections.PLAYER_LINKS)
       .findOneAndDelete({ userId, tag });
-    return value ? tag : link ? tag : null;
+    return value ? tag : null;
   }
 
   private async unlinkClan(userId: string, tag: string): Promise<string | null> {
@@ -129,24 +128,8 @@ export default class LinkDeleteCommand extends Command {
     return tag ? this.client.coc.fixTag(tag) : null;
   }
 
-  private async getMember(tag: string, interaction: CommandInteraction<'cached'>) {
+  private async getMember(tag: string) {
     const target = await this.client.db.collection(Collections.PLAYER_LINKS).findOne({ tag });
-    const link = await this.client.coc.getLinkedUser(tag);
-
-    // if our db and link db do not match
-    if (
-      target &&
-      link &&
-      link.userId !== target.userId &&
-      [link.userId, target.userId].includes(interaction.user.id)
-    ) {
-      return { id: interaction.user.id, linkedBy: target.linkedBy || target.userId };
-    }
-
-    return target
-      ? { id: target.userId, linkedBy: target.linkedBy || target.userId }
-      : link
-        ? { id: link.userId, linkedBy: link.userId }
-        : null;
+    return target ? { id: target.userId, linkedBy: target.linkedBy || target.userId } : null;
   }
 }

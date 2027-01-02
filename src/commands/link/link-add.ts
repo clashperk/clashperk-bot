@@ -201,7 +201,6 @@ export default class LinkAddCommand extends Command {
       { upsert: true }
     );
 
-    this.client.coc.forceLink(interaction.user.id, data.tag);
     this.client.rolesManager.updateOne(interaction.user, interaction.guildId, !lastAccount);
     return interaction.editReply(
       this.i18n('command.verify.success', {

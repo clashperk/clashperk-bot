@@ -126,7 +126,6 @@ export default class AutoFamilyRoleCommand extends Command {
       );
     }
 
-    this.client.storage.updateClanLinks(interaction.guildId);
     // TODO: Refresh Roles
 
     const mutate = async () => {

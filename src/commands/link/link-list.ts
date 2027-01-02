@@ -76,8 +76,6 @@ export default class LinkListCommand extends Command {
         new ButtonBuilder().setURL(url).setLabel('Open in Browser').setStyle(ButtonStyle.Link)
       );
 
-      this.client.storage.updateClanLinks(interaction.guildId);
-
       return interaction.followUp({
         content: [`**Click the button below to manage Discord links on the dashboard.**`].join(
           '\n'

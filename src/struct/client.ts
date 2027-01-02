@@ -275,8 +275,6 @@ export class Client extends DiscordClient<true> {
     this.autocomplete = new Autocomplete(this);
     this.customBotManager = new CustomBotManager();
 
-    await this.coc.autoLogin();
-
     this.once('clientReady', async (client) => {
       // @ts-expect-error cluster typings
       client.cluster.triggerReady();

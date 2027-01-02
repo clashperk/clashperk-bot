@@ -208,9 +208,7 @@ export default class LinkCreateCommand extends Command {
       { upsert: true }
     );
 
-    this.client.coc.forceLink(member.id, player.tag);
     this.client.rolesManager.updateOne(member.user, interaction.guildId, accounts.length === 0);
-    this.client.storage.updateClanLinks(interaction.guildId);
 
     return interaction.editReply(
       this.i18n('command.link.create.success', {

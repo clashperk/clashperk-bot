@@ -206,8 +206,6 @@ src/
 | `INTERNAL_API_KEY` | Internal API auth key |
 | `DOCKER_SERVICE_API_BASE_URL` | Docker service API URL |
 | `DOCKER_SERVICE_API_KEY` | Docker service auth key |
-| `DISCORD_LINK_USERNAME` | Discord link service credentials |
-| `DISCORD_LINK_PASSWORD` | Discord link service credentials |
 | `GOOGLE_API_KEY` | Google Sheets/Drive API key |
 | `GOOGLE_CLIENT_ID` | Google OAuth2 client ID |
 | `GOOGLE_CLIENT_SECRET` | Google OAuth2 client secret |

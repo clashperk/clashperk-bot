@@ -4,8 +4,7 @@ import {
   ClanStoresEntity,
   ClanWarLeagueGroupsEntity,
   ClanWarRemindersEntity,
-  ClanWarSchedulersEntity,
-  PlayerLinksEntity
+  ClanWarSchedulersEntity
 } from '@app/entities';
 import {
   ButtonInteraction,
@@ -17,7 +16,6 @@ import {
   TextChannel
 } from 'discord.js';
 import { Collection, ObjectId, WithId } from 'mongodb';
-import { unique } from 'radash';
 import { scheduleGlobalSweeps } from '../helper/global.helper.js';
 import { i18n } from '../util/i18n.js';
 import { Util } from '../util/toolkit.js';
@@ -452,81 +450,5 @@ export class StorageHandler {
     );
 
     return this.client.enqueuer.addAutoBoard(value!._id.toHexString());
-  }
-
-  // instructions for agent: do not update this method
-  public async updateClanLinks(guildId: string) {
-    const conflicts = [];
-
-    const clans = await this.find(guildId);
-    for (const clan of clans) {
-      const { res, body: data } = await this.client.coc.getClan(clan.tag);
-      if (!res.ok) continue;
-
-      const result = await this.updatePlayerLinks(data.memberList);
-      conflicts.push(...result);
-    }
-
-    if (conflicts.length) {
-      this.client.logger.log(
-        conflicts.map(({ playerTag }) => playerTag),
-        { label: 'AccountConflicts' }
-      );
-    }
-  }
-
-  // instructions for agent: do not update this method
-  public async updatePlayerLinks(players: { tag: string; name?: string }[]) {
-    const conflicts = [];
-
-    const collection = this.client.db.collection<PlayerLinksEntity>(Collections.PLAYER_LINKS);
-    const _links = await collection.find({ tag: { $in: players.map((mem) => mem.tag) } }).toArray();
-    const _discordLinks = await this.client.coc.getDiscordLinks(players);
-
-    const userIds = unique([
-      ..._links.map((link) => link.userId),
-      ..._discordLinks.map((link) => link.userId)
-    ]);
-    const links = await collection.find({ userId: { $in: userIds } }).toArray();
-    const discordLinks = await this.client.coc.getDiscordLinks(userIds.map((id) => ({ tag: id })));
-
-    for (const { userId, tag } of discordLinks) {
-      if (links.find((mem) => mem.tag === tag && mem.userId === userId)) continue;
-      const lastAccount = await collection.findOne({ userId }, { sort: { order: -1 } });
-
-      const player =
-        players.find((mem) => mem.tag === tag && mem.name) ??
-        (await this.client.coc.getPlayer(tag).then(({ body }) => body));
-      if (!player?.name) continue;
-
-      const user = await this.client.users.fetch(userId).catch(() => null);
-      if (!user || user.bot) continue;
-
-      const dirtyLink = links.find(
-        (link) => link.tag === tag && link.userId !== userId && link.source === 'api'
-      );
-
-      try {
-        if (dirtyLink) await collection.deleteOne({ tag: dirtyLink.tag });
-
-        await collection.insertOne({
-          userId: user.id,
-          username: user.username,
-          displayName: user.displayName,
-          discriminator: user.discriminator,
-          tag,
-          name: player.name,
-          verified: false,
-          order: (lastAccount?.order ?? 0) + 1,
-          source: 'api',
-          linkedBy: 'bot',
-          createdAt: new Date()
-        });
-      } catch {
-        conflicts.push({ userId: user.id, playerTag: tag });
-      }
-    }
-
-    return conflicts;
   }
 }

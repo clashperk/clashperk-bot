@@ -59,7 +59,6 @@ export default class EOSPushRoleCommand extends Command {
       clans.map((clan) => clan.tag)
     );
 
-    this.client.storage.updateClanLinks(interaction.guildId);
     // TODO: Refresh Roles
 
     const embed = new EmbedBuilder()

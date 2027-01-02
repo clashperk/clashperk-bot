@@ -69,7 +69,6 @@ export default class VerifyPlayerCommand extends Command {
       { upsert: true }
     );
 
-    this.client.coc.forceLink(interaction.user.id, data.tag);
     this.client.rolesManager.updateOne(interaction.user, interaction.guildId, !lastAccount);
 
     return interaction.editReply(
