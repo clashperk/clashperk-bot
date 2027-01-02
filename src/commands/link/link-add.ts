@@ -56,12 +56,6 @@ export default class LinkAddCommand extends Command {
       );
     }
 
-    if (link && accounts.length >= 25) {
-      return interaction.editReply(
-        this.i18n('command.link.create.max_limit', { lng: interaction.locale })
-      );
-    }
-
     await this.client.db.collection(Collections.USERS).updateOne(
       { userId: member.id },
       {
@@ -78,6 +72,14 @@ export default class LinkAddCommand extends Command {
       userId: member.id,
       playerTag: player.tag
     });
+    if (result === 'limit_reached') {
+      return interaction.editReply(
+        this.i18n('command.link.create.max_limit', {
+          lng: interaction.locale,
+          command: this.client.commands.VERIFY
+        })
+      );
+    }
     if (result !== 'ok') {
       return interaction.editReply(
         this.i18n('common.something_went_wrong', { lng: interaction.locale })
@@ -166,6 +168,14 @@ export default class LinkAddCommand extends Command {
     if (result === 'invalid_token') {
       return interaction.editReply(
         this.i18n('command.verify.invalid_token', { lng: interaction.locale })
+      );
+    }
+    if (result === 'limit_reached') {
+      return interaction.editReply(
+        this.i18n('command.link.create.max_limit', {
+          lng: interaction.locale,
+          command: this.client.commands.VERIFY
+        })
       );
     }
     if (result === 'failed') {
