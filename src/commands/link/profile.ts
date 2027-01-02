@@ -11,6 +11,7 @@ import {
   MessageFlags,
   User
 } from 'discord.js';
+import { deletePlayerLink } from '../../helper/player-links.helper.js';
 import { Command } from '../../lib/handlers.js';
 import { CreateGoogleSheet, createGoogleSheet, createHyperlink } from '../../struct/google.js';
 import { EMOJIS, HEROES, TOWN_HALLS } from '../../util/emojis.js';
@@ -125,16 +126,10 @@ export default class ProfileCommand extends Command {
     const playerLinks = _players.filter(({ res }) => res.ok).map(({ body }) => body);
     const defaultPlayerTag = playerLinks[0]?.tag;
 
-    _players.forEach(({ res }, idx) => {
-      const tag = playerTags[idx];
-      if (res.status === 404) this.deleteBanned(user.id, tag);
-    });
+    const unlinkTags = playerTags.filter((_, idx) => user.bot || _players[idx].res.status === 404);
+    for (const tag of unlinkTags) void deletePlayerLink(tag);
 
     if (!user.bot) this.updateUser(user);
-
-    if (user.bot) {
-      this.deleteBotAccount(user);
-    }
 
     playerLinks.sort(
       (a, b) =>
@@ -324,20 +319,6 @@ export default class ProfileCommand extends Command {
       .map((hero) => `${HEROES[hero.name]} ${hero.level}`)
       .join(' ');
     return `${heroes}`;
-  }
-
-  private deleteBanned(userId: string, tag: string) {
-    return this.client.db
-      .collection<PlayerLinksEntity>(Collections.PLAYER_LINKS)
-      .deleteOne({ userId, tag });
-  }
-
-  private async deleteBotAccount(user: User) {
-    if (!user.bot) return null;
-
-    return this.client.db
-      .collection<PlayerLinksEntity>(Collections.PLAYER_LINKS)
-      .deleteMany({ userId: user.id });
   }
 
   private playerShortUrl(tag: string) {

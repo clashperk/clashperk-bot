@@ -1,5 +1,6 @@
 import { Collections, Settings } from '@app/constants';
 import { CommandInteraction } from 'discord.js';
+import { deletePlayerLink } from '../../helper/player-links.helper.js';
 import { Command } from '../../lib/handlers.js';
 
 export default class LinkDeleteCommand extends Command {
@@ -100,17 +101,14 @@ export default class LinkDeleteCommand extends Command {
       }
     }
 
-    await this.unlinkPlayer(member.id, playerTag);
+    if (!(await deletePlayerLink(playerTag, interaction.user.id))) {
+      return interaction.editReply(
+        this.i18n('common.something_went_wrong', { lng: interaction.locale })
+      );
+    }
     return interaction.editReply(
       this.i18n('command.link.delete.success', { lng: interaction.locale, tag: `**${playerTag}**` })
     );
-  }
-
-  private async unlinkPlayer(userId: string, tag: string) {
-    const value = await this.client.db
-      .collection(Collections.PLAYER_LINKS)
-      .findOneAndDelete({ userId, tag });
-    return value ? tag : null;
   }
 
   private async unlinkClan(userId: string, tag: string): Promise<string | null> {

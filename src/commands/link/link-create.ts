@@ -1,4 +1,4 @@
-import { Collections, FeatureFlags, Settings } from '@app/constants';
+import { Collections, Settings } from '@app/constants';
 import { APIClan, APIPlayer } from 'clashofclans.js';
 import {
   ActionRowBuilder,
@@ -7,6 +7,7 @@ import {
   CommandInteraction,
   GuildMember
 } from 'discord.js';
+import { createPlayerLink, setDefaultPlayerLink } from '../../helper/player-links.helper.js';
 import { Args, Command, CommandOptions } from '../../lib/handlers.js';
 
 export default class LinkCreateCommand extends Command {
@@ -138,7 +139,7 @@ export default class LinkCreateCommand extends Command {
     { player, member, is_default }: { player: APIPlayer; member: GuildMember; is_default: boolean }
   ) {
     const [link, accounts] = await this.getPlayer(player.tag, member.id);
-    const isTrustedGuild = this.isTrustedGuild(interaction);
+    const isTrustedGuild = await this.client.util.isTrustedGuild(interaction);
 
     const isDef =
       is_default &&
@@ -183,30 +184,20 @@ export default class LinkCreateCommand extends Command {
       }
     );
 
-    await this.client.db.collection(Collections.PLAYER_LINKS).updateOne(
-      { tag: player.tag },
-      {
-        $set: {
-          userId: member.id,
-          username: member.user.username,
-          displayName: member.user.displayName,
-          discriminator: member.user.discriminator,
-          name: player.name,
-          tag: player.tag,
-          order: isDef
-            ? Math.min(...accounts.map((account) => account.order), 0) - 1
-            : Math.max(...accounts.map((account) => account.order), 0) + 1,
-          verified: link?.verified ?? false,
-          linkedBy: interaction.user.id,
-          updatedAt: new Date()
-        },
-        $setOnInsert: {
-          source: 'bot',
-          createdAt: new Date()
-        }
-      },
-      { upsert: true }
-    );
+    // An account the member already owns only needs the default moved.
+    const linked =
+      link?.userId === member.id ||
+      (await createPlayerLink({
+        actorId: interaction.user.id,
+        userId: member.id,
+        playerTag: player.tag
+      })) === 'ok';
+    const saved = linked && (!isDef || (await setDefaultPlayerLink(member.id, player.tag)));
+    if (!saved) {
+      return interaction.editReply(
+        this.i18n('common.something_went_wrong', { lng: interaction.locale })
+      );
+    }
 
     this.client.rolesManager.updateOne(member.user, interaction.guildId, accounts.length === 0);
 
@@ -222,22 +213,5 @@ export default class LinkCreateCommand extends Command {
   private async getPlayer(tag: string, userId: string) {
     const collection = this.client.db.collection(Collections.PLAYER_LINKS);
     return Promise.all([collection.findOne({ tag }), collection.find({ userId }).toArray()]);
-  }
-
-  private async isTrustedGuild(interaction: CommandInteraction<'cached'>) {
-    const isTrustedFlag = this.client.isFeatureEnabled(
-      FeatureFlags.TRUSTED_GUILD,
-      interaction.guildId
-    );
-
-    const isTrusted =
-      isTrustedFlag ||
-      this.client.settings.get(interaction.guild, Settings.IS_TRUSTED_GUILD, false);
-    if (!isTrusted) return false;
-
-    const isManager = this.client.util.isManager(interaction.member, Settings.LINKS_MANAGER_ROLE);
-    if (!isManager) return false;
-
-    return true;
   }
 }
