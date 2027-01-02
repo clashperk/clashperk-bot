@@ -10,6 +10,7 @@ import {
   TextInputBuilder,
   TextInputStyle
 } from 'discord.js';
+import { createPlayerLink } from '../../helper/player-links.helper.js';
 import { Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { createModalCollector } from '../../util/collectors.js';
@@ -72,28 +73,16 @@ export default class LinkAddCommand extends Command {
       }
     );
 
-    await this.client.db.collection(Collections.PLAYER_LINKS).updateOne(
-      { tag: player.tag },
-      {
-        $set: {
-          userId: member.id,
-          username: member.user.username,
-          displayName: member.user.displayName,
-          discriminator: member.user.discriminator,
-          name: player.name,
-          tag: player.tag,
-          order: Math.max(...accounts.map((account) => account.order), 0) + 1,
-          verified: link?.verified ?? false,
-          linkedBy: interaction.user.id,
-          updatedAt: new Date()
-        },
-        $setOnInsert: {
-          source: 'bot',
-          createdAt: new Date()
-        }
-      },
-      { upsert: true }
-    );
+    const result = await createPlayerLink({
+      actorId: interaction.user.id,
+      userId: member.id,
+      playerTag: player.tag
+    });
+    if (result !== 'ok') {
+      return interaction.editReply(
+        this.i18n('common.something_went_wrong', { lng: interaction.locale })
+      );
+    }
 
     this.client.rolesManager.updateOne(member.user, interaction.guildId, accounts.length === 0);
 
@@ -165,41 +154,25 @@ export default class LinkAddCommand extends Command {
     data: APIPlayer,
     token: string
   ) {
-    const { body } = await this.client.coc.verifyPlayerToken(data.tag, token);
-    if (body.status !== 'ok') {
+    const lastAccount = await this.client.db
+      .collection(Collections.PLAYER_LINKS)
+      .findOne({ userId: interaction.user.id });
+    const result = await createPlayerLink({
+      actorId: interaction.user.id,
+      userId: interaction.user.id,
+      playerTag: data.tag,
+      apiToken: token
+    });
+    if (result === 'invalid_token') {
       return interaction.editReply(
         this.i18n('command.verify.invalid_token', { lng: interaction.locale })
       );
     }
-
-    const collection = this.client.db.collection(Collections.PLAYER_LINKS);
-    await collection.deleteOne({ userId: { $ne: interaction.user.id }, tag: data.tag });
-    const lastAccount = await collection.findOne(
-      { userId: interaction.user.id },
-      { sort: { order: -1 } }
-    );
-    await collection.updateOne(
-      { tag: data.tag },
-      {
-        $set: {
-          userId: interaction.user.id,
-          username: interaction.user.username,
-          displayName: interaction.user.displayName,
-          discriminator: interaction.user.discriminator,
-          name: data.name,
-          tag: data.tag,
-          verified: true,
-          source: 'bot',
-          linkedBy: interaction.user.id,
-          updatedAt: new Date()
-        },
-        $setOnInsert: {
-          order: lastAccount ? lastAccount.order + 1 : 0,
-          createdAt: new Date()
-        }
-      },
-      { upsert: true }
-    );
+    if (result === 'failed') {
+      return interaction.editReply(
+        this.i18n('common.something_went_wrong', { lng: interaction.locale })
+      );
+    }
 
     this.client.rolesManager.updateOne(interaction.user, interaction.guildId, !lastAccount);
     return interaction.editReply(

@@ -1,6 +1,7 @@
 import { Collections } from '@app/constants';
 import { CommandInteraction } from 'discord.js';
 import { Args, Command } from '../../lib/handlers.js';
+import { createPlayerLink } from '../../helper/player-links.helper.js';
 import { EMOJIS } from '../../util/emojis.js';
 
 export default class VerifyPlayerCommand extends Command {
@@ -30,8 +31,16 @@ export default class VerifyPlayerCommand extends Command {
     const data = await this.client.resolver.resolvePlayer(interaction, tag);
     if (!data) return;
 
-    const { body } = await this.client.coc.verifyPlayerToken(data.tag, token);
-    if (body.status !== 'ok') {
+    const lastAccount = await this.client.db
+      .collection(Collections.PLAYER_LINKS)
+      .findOne({ userId: interaction.user.id });
+    const result = await createPlayerLink({
+      actorId: interaction.user.id,
+      userId: interaction.user.id,
+      playerTag: data.tag,
+      apiToken: token
+    });
+    if (result === 'invalid_token') {
       return interaction.editReply({
         content: [
           this.i18n('command.verify.invalid_token', { lng: interaction.locale }),
@@ -39,35 +48,11 @@ export default class VerifyPlayerCommand extends Command {
         ].join('\n')
       });
     }
-
-    const collection = this.client.db.collection(Collections.PLAYER_LINKS);
-    await collection.deleteOne({ userId: { $ne: interaction.user.id }, tag: data.tag });
-    const lastAccount = await collection.findOne(
-      { userId: interaction.user.id },
-      { sort: { order: -1 } }
-    );
-    await collection.updateOne(
-      { tag: data.tag },
-      {
-        $set: {
-          tag: data.tag,
-          name: data.name,
-          userId: interaction.user.id,
-          username: interaction.user.username,
-          displayName: interaction.user.displayName,
-          discriminator: interaction.user.discriminator,
-          verified: true,
-          source: 'bot',
-          linkedBy: interaction.user.id,
-          updatedAt: new Date()
-        },
-        $setOnInsert: {
-          order: lastAccount ? lastAccount.order + 1 : 0,
-          createdAt: new Date()
-        }
-      },
-      { upsert: true }
-    );
+    if (result === 'failed') {
+      return interaction.editReply(
+        this.i18n('common.something_went_wrong', { lng: interaction.locale })
+      );
+    }
 
     this.client.rolesManager.updateOne(interaction.user, interaction.guildId, !lastAccount);
 

@@ -7,6 +7,7 @@ import {
   CommandInteraction,
   GuildMember
 } from 'discord.js';
+import { createPlayerLink, setDefaultPlayerLink } from '../../helper/player-links.helper.js';
 import { Args, Command, CommandOptions } from '../../lib/handlers.js';
 
 export default class LinkCreateCommand extends Command {
@@ -183,30 +184,18 @@ export default class LinkCreateCommand extends Command {
       }
     );
 
-    await this.client.db.collection(Collections.PLAYER_LINKS).updateOne(
-      { tag: player.tag },
-      {
-        $set: {
-          userId: member.id,
-          username: member.user.username,
-          displayName: member.user.displayName,
-          discriminator: member.user.discriminator,
-          name: player.name,
-          tag: player.tag,
-          order: isDef
-            ? Math.min(...accounts.map((account) => account.order), 0) - 1
-            : Math.max(...accounts.map((account) => account.order), 0) + 1,
-          verified: link?.verified ?? false,
-          linkedBy: interaction.user.id,
-          updatedAt: new Date()
-        },
-        $setOnInsert: {
-          source: 'bot',
-          createdAt: new Date()
-        }
-      },
-      { upsert: true }
-    );
+    const result = await createPlayerLink({
+      actorId: interaction.user.id,
+      userId: member.id,
+      playerTag: player.tag
+    });
+    const saved =
+      result === 'ok' && (!isDef || (await setDefaultPlayerLink(member.id, player.tag)));
+    if (!saved) {
+      return interaction.editReply(
+        this.i18n('common.something_went_wrong', { lng: interaction.locale })
+      );
+    }
 
     this.client.rolesManager.updateOne(member.user, interaction.guildId, accounts.length === 0);
 
