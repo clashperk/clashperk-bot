@@ -133,10 +133,7 @@ export default class ProfileCommand extends Command {
     if (!user.bot) this.updateUser(user);
 
     if (user.bot) {
-      this.deleteBotAccount(
-        user,
-        playerLinks.map((player) => player.tag)
-      );
+      this.deleteBotAccount(user);
     }
 
     playerLinks.sort(
@@ -330,18 +327,13 @@ export default class ProfileCommand extends Command {
   }
 
   private deleteBanned(userId: string, tag: string) {
-    this.client.coc.unlinkPlayerTag(tag);
     return this.client.db
       .collection<PlayerLinksEntity>(Collections.PLAYER_LINKS)
       .deleteOne({ userId, tag });
   }
 
-  private async deleteBotAccount(user: User, playerTags: string[]) {
+  private async deleteBotAccount(user: User) {
     if (!user.bot) return null;
-
-    for (const tag of playerTags) {
-      await this.client.coc.unlinkPlayerTag(tag);
-    }
 
     return this.client.db
       .collection<PlayerLinksEntity>(Collections.PLAYER_LINKS)

@@ -57,7 +57,6 @@ export default class AutoClanRoleCommand extends Command {
       }
     );
 
-    this.client.storage.updateClanLinks(interaction.guildId);
     // TODO: Refresh Roles
 
     return interaction.editReply('Clan war role successfully enabled.');

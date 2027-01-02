@@ -133,7 +133,6 @@ export default class AutoLeagueRoleCommand extends Command {
     await this.client.settings.set(interaction.guildId, Settings.LEAGUE_ROLES, leagueRolesConfig);
     await this.client.settings.set(interaction.guildId, Settings.TROPHY_ROLES, trophyRolesConfig);
 
-    this.client.storage.updateClanLinks(interaction.guildId);
     // TODO: Refresh Roles
 
     const leagueRoles = PLAYER_LEAGUE_NAMES.map((league) => ({

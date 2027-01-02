@@ -1,4 +1,4 @@
-import { DISCORD_ID_REGEX, FeatureFlags, TAG_REGEX } from '@app/constants';
+import { FeatureFlags } from '@app/constants';
 import { ClanWarLeagueGroupsEntity } from '@app/entities';
 import {
   APICapitalRaidSeason,
@@ -36,8 +36,6 @@ export function timeoutSignal(timeout: number, path: string) {
 }
 
 export class ClashClient extends RestManager {
-  private bearerToken!: string;
-  private linkApiURL = 'https://cocdiscord.link';
   private hotPlayers = new HotPlayerTracer(getInfo().CLUSTER);
 
   public constructor(private readonly client: Client) {
@@ -370,132 +368,6 @@ export class ClashClient extends RestManager {
         .sort((a, b) => b.destructionPercentage ** b.stars - a.destructionPercentage ** a.stars)
         .at(0) ?? null
     );
-  }
-
-  public async autoLogin() {
-    await this._login();
-    setInterval(this._login.bind(this), 60 * 60 * 1000).unref();
-  }
-
-  private async _login() {
-    const res = await fetch(`${this.linkApiURL}/login`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        username: process.env.DISCORD_LINK_USERNAME,
-        password: process.env.DISCORD_LINK_PASSWORD
-      }),
-      signal: timeoutSignal(10_000, 'POST /login')
-    }).catch(() => null);
-    const data = (await res?.json().catch(() => null)) as { token?: string } | null;
-
-    if (data?.token) this.bearerToken = data.token;
-    return res?.status === 200 && this.bearerToken;
-  }
-
-  public async forceLink(userId: string, tag: string) {
-    const link = await this.getLinkedUser(tag);
-    if (link && link.userId !== userId) {
-      await this.linkPlayerTag(userId, tag, { force: true });
-    }
-  }
-
-  public async linkPlayerTag(discordId: string, playerTag: string, options?: { force?: boolean }) {
-    if (
-      !options?.force &&
-      !this.client.isFeatureEnabled(FeatureFlags.USE_DISCORD_LINK_API, 'global')
-    ) {
-      return true;
-    }
-
-    if (options?.force) {
-      await this.unlinkPlayerTag(playerTag);
-    }
-
-    const res = await fetch(`${this.linkApiURL}/links`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${this.bearerToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ playerTag, discordId }),
-      signal: timeoutSignal(10_000, 'POST /links')
-    }).catch(() => null);
-
-    return Promise.resolve(res?.status === 200);
-  }
-
-  public async unlinkPlayerTag(playerTag: string) {
-    const res = await fetch(`${this.linkApiURL}/links/${encodeURIComponent(playerTag)}`, {
-      method: 'DELETE',
-      headers: {
-        'Authorization': `Bearer ${this.bearerToken}`,
-        'Content-Type': 'application/json'
-      },
-      signal: timeoutSignal(10_000, 'DELETE /links/:playerTag')
-    }).catch(() => null);
-
-    return Promise.resolve(res?.status === 200);
-  }
-
-  /** @deprecated -- deleted */
-  public async getPlayerTags(userId: string) {
-    const res = await fetch(`${this.linkApiURL}/links/${userId}`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${this.bearerToken}`,
-        'Content-Type': 'application/json'
-      },
-      signal: timeoutSignal(10_000, 'GET /links/:user')
-    }).catch(() => null);
-    const data = (await res?.json().catch(() => [])) as { playerTag: string; discordId: string }[];
-
-    if (!Array.isArray(data)) return [];
-    return data.filter((en) => TAG_REGEX.test(en.playerTag)).map((en) => this.fixTag(en.playerTag));
-  }
-
-  /** @deprecated */
-  public async getLinkedUser(tag: string) {
-    const res = await fetch(`${this.linkApiURL}/links/${encodeURIComponent(tag)}`, {
-      method: 'GET',
-      headers: {
-        'Authorization': `Bearer ${this.bearerToken}`,
-        'Content-Type': 'application/json'
-      },
-      signal: timeoutSignal(10_000, 'GET /links/:tag')
-    }).catch(() => null);
-    const data = (await res?.json().catch(() => [])) as { playerTag: string; discordId: string }[];
-
-    if (!Array.isArray(data)) return null;
-    return data.map((en) => ({ userId: en.discordId, tag }))[0] ?? null;
-  }
-
-  /** @deprecated */
-  public async getDiscordLinks(players: { tag: string }[]) {
-    if (!players.length) return [];
-
-    const res = await fetch(`${this.linkApiURL}/batch`, {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${this.bearerToken}`,
-        'Content-Type': 'application/json'
-      },
-      signal: timeoutSignal(10_000, 'POST /batch'),
-      body: JSON.stringify(players.map((mem) => mem.tag))
-    }).catch(() => null);
-    const data = (await res?.json().catch(() => [])) as { playerTag: string; discordId: string }[];
-    if (!Array.isArray(data)) return [];
-    return data
-      .filter((en) => TAG_REGEX.test(en.playerTag) && DISCORD_ID_REGEX.test(en.discordId))
-      .map((en) => ({
-        tag: this.fixTag(en.playerTag),
-        userId: en.discordId,
-        verified: false,
-        displayName: 'Unknown',
-        username: 'unknown'
-      }));
   }
 }
 
