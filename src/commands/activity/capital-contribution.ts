@@ -32,6 +32,10 @@ export default class CapitalContributionCommand extends Command {
       clan: {
         id: 'tag',
         match: 'STRING'
+      },
+      week: {
+        match: 'ENUM',
+        enums: Util.getRaidWeekEnums()
       }
     };
   }

@@ -1,5 +1,6 @@
 import { Util as CocUtil } from 'clashofclans.js';
 import moment from 'moment';
+import { RAID_WEEK_OPTIONS } from './constants.js';
 
 export class Util extends CocUtil {
   // Convert a JavaScript Date object to a Sheets serial date value
@@ -245,6 +246,11 @@ export class Util extends CocUtil {
       friday.subtract(7, 'd');
     }
     return weeks;
+  }
+
+  /** The raid weeks the `week` option offers, as `ENUM` values. Anything else typed there is ignored. */
+  public static getRaidWeekEnums() {
+    return Util.getRaidWeeks(RAID_WEEK_OPTIONS).map((week) => [week.value, week.name]);
   }
 
   public static getWeekIds(limit = 6) {

@@ -1,4 +1,4 @@
-import { Collections } from '@app/constants';
+import { Collections, RAID_WEEK_OPTIONS } from '@app/constants';
 import { APICapitalRaidSeason, APIClan } from 'clashofclans.js';
 import {
   ActionRowBuilder,
@@ -32,6 +32,10 @@ export default class CapitalRaidsCommand extends Command {
       clan: {
         id: 'tag',
         match: 'STRING'
+      },
+      week: {
+        match: 'ENUM',
+        enums: Util.getRaidWeekEnums()
       }
     };
   }
@@ -49,7 +53,12 @@ export default class CapitalRaidsCommand extends Command {
     const currentWeekId = this.raidWeek().weekId;
     const weekId = args.week ?? currentWeekId;
 
-    const { res, body: raid } = await this.client.coc.getRaidSeasons(clan.tag, 6);
+    // An older week needs more raid seasons than the 6 the stats use.
+    const weeksBack = Util.getWeekIds(RAID_WEEK_OPTIONS).indexOf(weekId) + 1;
+    const { res, body: raid } = await this.client.coc.getRaidSeasons(
+      clan.tag,
+      Math.max(6, weeksBack)
+    );
     if (!res.ok || !raid.items.length) {
       return interaction.followUp({
         content: `Raid weekend info isn't available for ${clan.name} (${clan.tag})`

@@ -11,7 +11,7 @@ import {
   monthRaidWeeks,
   raidWeekStart
 } from '../../helper/capital-contributions.helper.js';
-import { Command } from '../../lib/handlers.js';
+import { Args, Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { padStart } from '../../util/helper.js';
 import { Season, Util } from '../../util/toolkit.js';
@@ -24,6 +24,15 @@ export default class SummaryCapitalContributionCommand extends Command {
       clientPermissions: ['EmbedLinks'],
       defer: true
     });
+  }
+
+  public args(): Args {
+    return {
+      week: {
+        match: 'ENUM',
+        enums: Util.getRaidWeekEnums()
+      }
+    };
   }
 
   public async exec(
