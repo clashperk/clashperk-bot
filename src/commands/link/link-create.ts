@@ -167,12 +167,6 @@ export default class LinkCreateCommand extends Command {
       );
     }
 
-    if (link && accounts.length >= 25) {
-      return interaction.editReply(
-        this.i18n('command.link.create.max_limit', { lng: interaction.locale })
-      );
-    }
-
     await this.client.db.collection(Collections.USERS).updateOne(
       { userId: member.id },
       {
@@ -185,14 +179,21 @@ export default class LinkCreateCommand extends Command {
     );
 
     // An account the member already owns only needs the default moved.
-    const linked =
-      link?.userId === member.id ||
-      (await createPlayerLink({
-        actorId: interaction.user.id,
-        userId: member.id,
-        playerTag: player.tag
-      })) === 'ok';
-    const saved = linked && (!isDef || (await setDefaultPlayerLink(member.id, player.tag)));
+    const result =
+      link?.userId === member.id
+        ? 'ok'
+        : await createPlayerLink({
+            actorId: interaction.user.id,
+            userId: member.id,
+            playerTag: player.tag
+          });
+    if (result === 'limit_reached') {
+      return interaction.editReply(
+        this.i18n('command.link.create.max_limit', { lng: interaction.locale })
+      );
+    }
+    const saved =
+      result === 'ok' && (!isDef || (await setDefaultPlayerLink(member.id, player.tag)));
     if (!saved) {
       return interaction.editReply(
         this.i18n('common.something_went_wrong', { lng: interaction.locale })
