@@ -6,7 +6,7 @@ import {
   CommandInteraction,
   EmbedBuilder
 } from 'discord.js';
-import { Command } from '../../lib/handlers.js';
+import { Args, Command } from '../../lib/handlers.js';
 import { EMOJIS } from '../../util/emojis.js';
 import { escapeBackTick, padStart } from '../../util/helper.js';
 import { Util } from '../../util/toolkit.js';
@@ -19,6 +19,15 @@ export default class SummaryCapitalRaidsCommand extends Command {
       clientPermissions: ['EmbedLinks'],
       defer: true
     });
+  }
+
+  public args(): Args {
+    return {
+      week: {
+        match: 'ENUM',
+        enums: Util.getRaidWeekEnums()
+      }
+    };
   }
 
   public async exec(

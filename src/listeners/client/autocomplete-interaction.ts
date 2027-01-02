@@ -1,4 +1,4 @@
-import { Collections, ESCAPE_CHAR_REGEX } from '@app/constants';
+import { Collections, ESCAPE_CHAR_REGEX, RAID_WEEK_OPTIONS } from '@app/constants';
 import { UserTimezone } from '@app/entities';
 import { addBreadcrumb } from '@sentry/node';
 import { AutocompleteInteraction, ChannelType, Interaction, InteractionType } from 'discord.js';
@@ -266,7 +266,7 @@ export default class AutocompleteInteractionListener extends Listener {
 
   private raidWeekAutocomplete(interaction: AutocompleteInteraction, query?: string) {
     const text = query?.toLowerCase();
-    const weeks = Util.getRaidWeeks(14).filter(
+    const weeks = Util.getRaidWeeks(RAID_WEEK_OPTIONS).filter(
       (week) => !text || week.name.toLowerCase().includes(text) || week.value.includes(text)
     );
     return interaction.respond(weeks);

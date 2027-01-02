@@ -16,6 +16,9 @@ export { MAX_BUILDER_HALL_LEVEL, MAX_TOWN_HALL_LEVEL };
 
 export const MAX_CLAN_SIZE = 50;
 
+/** Raid weekends the `week` option offers. */
+export const RAID_WEEK_OPTIONS = 14;
+
 export const BIT_FIELD = new PermissionsBitField(17893773667409n).bitfield;
 
 export const BOT_MANAGER_HYPERLINK =
